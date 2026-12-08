@@ -25,7 +25,6 @@ export function TitleScreen({
   return (
     <div className="min-h-screen arena-grid-bg text-slate-100">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-10">
-        {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-400/40 flex items-center justify-center text-amber-300">
@@ -56,7 +55,6 @@ export function TitleScreen({
           )}
         </div>
 
-        {/* Hero */}
         <div className="rounded-3xl border border-slate-800 bg-slate-900/75 p-6 sm:p-8 mb-8">
           <div className="grid lg:grid-cols-[1.4fr_1fr] gap-8 items-center">
             <div>
@@ -109,7 +107,6 @@ export function TitleScreen({
           </div>
         </div>
 
-        {/* Data-Structure Mastery (DB-backed) + Hunt selector */}
         <div className="mb-8">
           <div className="flex items-center justify-between mb-3">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
@@ -146,7 +143,6 @@ export function TitleScreen({
           </div>
         </div>
 
-        {/* Bestiary */}
         <div>
           <div className="flex items-center justify-between mb-3">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">

@@ -57,7 +57,6 @@ export function classifyComplexity(samples: OpSample[]): ClassificationResult {
     if (validAlpha >= 1.65) {
       return { complexity: 'O(n^2)', confidence: 0.94, exponent: validAlpha };
     }
-    // Otherwise fall through and fit the clean uncapped prefix points
   }
 
   if (valid.length < 2) {

@@ -55,7 +55,6 @@ export function BattleArena({ run, encounter, dispatch }: BattleArenaProps) {
   const [playerAnim, setPlayerAnim] = useState<'idle' | 'hit' | 'attack'>('idle');
   const [monsterAnim, setMonsterAnim] = useState<'idle' | 'hit' | 'attack' | 'defeated'>('idle');
 
-  // Reset editor code when a new monster starts
   useEffect(() => {
     setCode(problem.starterPython);
     setActiveTab('problem');
@@ -63,7 +62,6 @@ export function BattleArena({ run, encounter, dispatch }: BattleArenaProps) {
     setMonsterAnim('idle');
   }, [monster.id, problem.starterPython, run.roundIndex]);
 
-  // Single timer driver: reducer owns pausing, HP loss, reset, and defeat
   useEffect(() => {
     if (encounter.paused || encounter.status !== 'idle') return;
     const id = window.setInterval(() => {
@@ -72,7 +70,6 @@ export function BattleArena({ run, encounter, dispatch }: BattleArenaProps) {
     return () => window.clearInterval(id);
   }, [encounter.paused, encounter.status, dispatch]);
 
-  // Brief hit/defeat visuals keyed to latest battle log entry
   const latestLogId = encounter.log[0]?.id;
   const latestLogKind = encounter.log[0]?.kind;
   useEffect(() => {
@@ -124,7 +121,6 @@ export function BattleArena({ run, encounter, dispatch }: BattleArenaProps) {
 
   return (
     <div className="min-h-screen arena-grid-bg text-slate-100 flex flex-col">
-      {/* Header */}
       <header className="border-b border-slate-800 bg-slate-950/85 backdrop-blur-md sticky top-0 z-30">
         <div className="max-w-7xl mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -166,7 +162,6 @@ export function BattleArena({ run, encounter, dispatch }: BattleArenaProps) {
         </div>
       </header>
 
-      {/* Battle Stage */}
       <section className="border-b border-slate-800 bg-slate-900/55">
         <div className="max-w-7xl mx-auto px-4 py-4">
           <div className="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] gap-4 items-center">
@@ -248,9 +243,7 @@ export function BattleArena({ run, encounter, dispatch }: BattleArenaProps) {
         </div>
       </section>
 
-      {/* Main Split Workspace */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 py-4 grid grid-cols-1 lg:grid-cols-12 gap-4 min-h-0">
-        {/* Left Panel */}
         <div className="lg:col-span-5 flex flex-col rounded-2xl border border-slate-800 bg-slate-900/75 overflow-hidden max-h-[660px]">
           <div className="flex border-b border-slate-800 bg-slate-950/60 p-1 gap-1">
             <button
@@ -516,7 +509,6 @@ export function BattleArena({ run, encounter, dispatch }: BattleArenaProps) {
           </div>
         </div>
 
-        {/* Right Panel: Python Code Editor */}
         <div className="lg:col-span-7 flex flex-col rounded-2xl border border-slate-800 bg-slate-900/75 overflow-hidden max-h-[660px]">
           <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-slate-800 bg-slate-950/70">
             <span className="text-xs font-mono font-semibold px-2.5 py-1 rounded-lg bg-sky-400 text-slate-950">
