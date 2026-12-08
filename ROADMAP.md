@@ -8,6 +8,7 @@ Tracked product changes and engineering issues, grouped into PR-sized milestones
 - [ ] **#4 Show optimal solution on failure, timeout, or defeat.** Reveal the reference optimal Python solution (with time and space breakdown) when the player runs out of HP, times out, or chooses to give up so every failed run teaches the pattern.
 - [ ] **#6 Tune non-optimal hit exchange.** Non-optimal passing solutions already deal partial damage (`60%`, `35%`, `20%`) and take boss counterattack damage; rebalance exact numbers alongside difficulty scaling (#3) and crit removal (#7).
 - [ ] **#7 Remove Crit mechanic for now.** Replace `CRITICAL HIT` and crit-streak bonuses with plain optimal vs suboptimal damage tiers. Reintroduce crits later alongside player levels and level-scaled difficulty.
+- [ ] **#10 Combat VFX, attack animations, and arena visual polish.** Upgrade the battle stage with complexity-scaled attack projectiles and slash VFX (sparks for brute force, energy beam/shatter for optimal hits), monster-themed counterattack visuals, floating damage/heal numbers, screen shake, impact shockwaves, delayed HP-bar drain trails, and synthesized hit SFX.
 
 ## Milestone 2. Expanded question bank and Story Mode
 
