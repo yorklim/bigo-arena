@@ -45,10 +45,19 @@ export function classifyComplexity(samples: OpSample[]): ClassificationResult {
   const valid = samples.filter((p) => !p.capped && Number.isFinite(p.ops) && p.ops >= 0);
 
   if (capped) {
-    if (capped.n <= 40 || valid.length === 0) {
+    if (capped.n <= 40 || valid.length < 2) {
       return { complexity: 'O(2^n)', confidence: 0.96, exponent: 4 };
     }
-    return { complexity: 'O(n^2)', confidence: 0.93, exponent: 2 };
+    const sortedValid = [...valid].sort((a, b) => a.n - b.n);
+    const firstValid = sortedValid[0];
+    const lastValid = sortedValid[sortedValid.length - 1];
+    const validAlpha =
+      Math.log(Math.max(lastValid.ops, 1) / Math.max(firstValid.ops, 1)) /
+      Math.log(lastValid.n / Math.max(firstValid.n, 1));
+    if (validAlpha >= 1.65) {
+      return { complexity: 'O(n^2)', confidence: 0.94, exponent: validAlpha };
+    }
+    // Otherwise fall through and fit the clean uncapped prefix points
   }
 
   if (valid.length < 2) {
