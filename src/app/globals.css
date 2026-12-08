@@ -1,0 +1,46 @@
+@import "tailwindcss";
+
+@layer base {
+  body {
+    font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+  }
+
+  code, pre, .font-mono {
+    font-family: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
+  }
+}
+
+.arena-grid-bg {
+  background-image:
+    radial-gradient(circle at 50% 0%, rgba(251, 191, 36, 0.08), transparent 55%),
+    linear-gradient(to right, rgba(148, 163, 184, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.05) 1px, transparent 1px);
+  background-size: 100% 100%, 36px 36px, 36px 36px;
+}
+
+@keyframes floatIdle {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes hitShake {
+  0%, 100% { transform: translateX(0); filter: brightness(1); }
+  20% { transform: translateX(-10px) rotate(-3deg); filter: brightness(2.1); }
+  45% { transform: translateX(10px) rotate(3deg); filter: brightness(1.7); }
+  70% { transform: translateX(-6px); filter: brightness(1.25); }
+}
+
+@keyframes lungeLeft {
+  0%, 100% { transform: translateX(0); }
+  35% { transform: translateX(-24px) scale(1.06); }
+}
+
+@keyframes lungeRight {
+  0%, 100% { transform: translateX(0); }
+  35% { transform: translateX(24px) scale(1.06); }
+}
+
+.animate-float-idle { animation: floatIdle 3.2s ease-in-out infinite; }
+.animate-hit-shake { animation: hitShake 0.45s ease-out both; }
+.animate-lunge-left { animation: lungeLeft 0.4s ease-out both; }
+.animate-lunge-right { animation: lungeRight 0.4s ease-out both; }

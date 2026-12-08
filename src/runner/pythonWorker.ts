@@ -26,7 +26,7 @@ async function getPyodide(): Promise<PyodideInstance> {
     });
     pyodidePromise = (async () => {
       const pyodideUrl = 'https://cdn.jsdelivr.net/pyodide/v0.27.4/full/pyodide.mjs';
-      const mod = (await import(/* @vite-ignore */ pyodideUrl)) as {
+      const mod = (await import(/* webpackIgnore: true */ pyodideUrl)) as {
         loadPyodide: (opts: { indexURL: string }) => Promise<PyodideInstance>;
       };
       return mod.loadPyodide({

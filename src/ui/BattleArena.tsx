@@ -1,0 +1,596 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import CodeMirror from '@uiw/react-codemirror';
+import { python } from '@codemirror/lang-python';
+import { oneDark } from '@codemirror/theme-one-dark';
+import {
+  Activity,
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  BookOpen,
+  CheckCircle2,
+  Clock,
+  Flame,
+  Heart,
+  Lightbulb,
+  Loader2,
+  Pause,
+  Play,
+  RotateCcw,
+  Swords,
+  XCircle,
+} from 'lucide-react';
+import { DATA_STRUCTURE_META } from '@/domain/monsters';
+import type { EncounterState, GameEvent, RunState } from '@/domain/types';
+import { pythonRunner } from '@/runner/pythonRunner';
+import { HealthBar } from './HealthBar';
+import { MonsterSprite, PlayerSprite } from './MonsterSprite';
+import { OpsCurveChart } from './OpsCurveChart';
+
+interface BattleArenaProps {
+  run: RunState;
+  encounter: EncounterState;
+  dispatch: (event: GameEvent) => void;
+}
+
+function formatClock(totalSeconds: number): string {
+  const s = Math.max(0, totalSeconds);
+  const mins = Math.floor(s / 60);
+  const secs = s % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+export function BattleArena({ run, encounter, dispatch }: BattleArenaProps) {
+  const { monster, problem } = encounter;
+  const dsMeta = DATA_STRUCTURE_META[monster.dataStructure];
+  const isRunning = encounter.status === 'running';
+  const isMonsterDown = encounter.status === 'monster_down';
+  const isFinalRound = run.roundIndex >= run.queue.length - 1;
+
+  const [code, setCode] = useState(problem.starterPython);
+  const [activeTab, setActiveTab] = useState<'problem' | 'hints' | 'combat'>('problem');
+  const [runStatus, setRunStatus] = useState('');
+  const [playerAnim, setPlayerAnim] = useState<'idle' | 'hit' | 'attack'>('idle');
+  const [monsterAnim, setMonsterAnim] = useState<'idle' | 'hit' | 'attack' | 'defeated'>('idle');
+
+  // Reset editor code when a new monster starts
+  useEffect(() => {
+    setCode(problem.starterPython);
+    setActiveTab('problem');
+    setPlayerAnim('idle');
+    setMonsterAnim('idle');
+  }, [monster.id, problem.starterPython, run.roundIndex]);
+
+  // Single timer driver: reducer owns pausing, HP loss, reset, and defeat
+  useEffect(() => {
+    if (encounter.paused || encounter.status !== 'idle') return;
+    const id = window.setInterval(() => {
+      dispatch({ type: 'TICK_SECOND' });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [encounter.paused, encounter.status, dispatch]);
+
+  // Brief hit/defeat visuals keyed to latest battle log entry
+  const latestLogId = encounter.log[0]?.id;
+  const latestLogKind = encounter.log[0]?.kind;
+  useEffect(() => {
+    if (!latestLogKind || latestLogKind === 'system') return;
+    if (latestLogKind === 'timeout' || latestLogKind === 'monster-hit') {
+      setMonsterAnim('attack');
+      setPlayerAnim('hit');
+    } else if (latestLogKind === 'hint') {
+      setPlayerAnim('hit');
+    } else if (latestLogKind === 'player-hit') {
+      setPlayerAnim('attack');
+      setMonsterAnim('hit');
+    } else if (latestLogKind === 'victory') {
+      setPlayerAnim('attack');
+      setMonsterAnim('defeated');
+      return;
+    }
+    const t = window.setTimeout(() => {
+      setPlayerAnim('idle');
+      setMonsterAnim(isMonsterDown ? 'defeated' : 'idle');
+    }, 450);
+    return () => window.clearTimeout(t);
+  }, [latestLogId, latestLogKind, isMonsterDown]);
+
+  const handleAttack = useCallback(async () => {
+    if (encounter.status !== 'idle') return;
+    dispatch({ type: 'ATTACK_STARTED' });
+    setActiveTab('combat');
+    setRunStatus('Running Python tests...');
+
+    const outcome = await pythonRunner.run(code, problem, setRunStatus);
+    setRunStatus('');
+    dispatch({ type: 'ATTACK_RESOLVED', outcome });
+  }, [encounter.status, code, problem, dispatch]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        void handleAttack();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleAttack]);
+
+  const extensions = useMemo(() => [python()], []);
+  const isUrgent = encounter.secondsLeft <= 30 && !isMonsterDown;
+
+  return (
+    <div className="min-h-screen arena-grid-bg text-slate-100 flex flex-col">
+      {/* Header */}
+      <header className="border-b border-slate-800 bg-slate-950/85 backdrop-blur-md sticky top-0 z-30">
+        <div className="max-w-7xl mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => dispatch({ type: 'RETURN_TO_TITLE' })}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 hover:text-slate-100 px-2.5 py-1.5 rounded-lg border border-slate-800 hover:border-slate-700 transition cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Retreat
+            </button>
+            <span className="text-xs font-mono font-semibold px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-amber-300">
+              {run.modeLabel}
+            </span>
+            <span className="text-xs font-mono text-slate-400">
+              Round {run.roundIndex + 1} / {run.queue.length}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {run.streak > 0 && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-mono font-semibold">
+                <Flame className="w-3.5 h-3.5" />
+                {run.streak} Crit Streak
+              </span>
+            )}
+            <button
+              onClick={() => dispatch({ type: 'TOGGLE_PAUSE' })}
+              disabled={encounter.status !== 'idle'}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-800 bg-slate-900 hover:bg-slate-800 text-xs text-slate-300 disabled:opacity-40 cursor-pointer"
+            >
+              {encounter.paused ? (
+                <Play className="w-3.5 h-3.5 text-emerald-400" />
+              ) : (
+                <Pause className="w-3.5 h-3.5" />
+              )}
+              {encounter.paused ? 'Resume' : 'Pause'}
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Battle Stage */}
+      <section className="border-b border-slate-800 bg-slate-900/55">
+        <div className="max-w-7xl mx-auto px-4 py-4">
+          <div className="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] gap-4 items-center">
+            <div className="flex items-center gap-4 rounded-2xl border border-slate-800 bg-slate-950/75 p-3.5">
+              <PlayerSprite animState={playerAnim} />
+              <div className="flex-1 min-w-0">
+                <HealthBar
+                  label="Algorithm Knight"
+                  sublabel={`Turn ${encounter.turn} • Python`}
+                  current={run.playerHp}
+                  max={run.playerMaxHp}
+                  color="emerald"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-col items-center justify-center px-2">
+              {isMonsterDown ? (
+                <button
+                  onClick={() => dispatch({ type: 'NEXT_ENCOUNTER' })}
+                  className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-300 text-slate-950 font-bold text-sm shadow-lg shadow-emerald-500/20 hover:brightness-110 transition cursor-pointer"
+                >
+                  {isFinalRound ? 'Claim Victory' : 'Next Encounter'}
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              ) : (
+                <div
+                  className={`flex flex-col items-center px-5 py-2.5 rounded-2xl border ${
+                    isUrgent
+                      ? 'bg-rose-500/15 border-rose-500/50 text-rose-300 animate-pulse'
+                      : encounter.paused
+                        ? 'bg-slate-900 border-amber-500/40 text-amber-300'
+                        : 'bg-slate-950/90 border-slate-800 text-slate-100'
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                    <Clock className="w-3 h-3" />
+                    {encounter.paused ? 'Paused' : 'Boss Strike In'}
+                  </div>
+                  <div className="font-mono text-2xl font-bold tracking-wider">
+                    {formatClock(encounter.secondsLeft)}
+                  </div>
+                  <div className="text-[10px] font-mono text-rose-400">
+                    00:00 triggers -{monster.attackPower} HP
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-row-reverse items-center gap-4 rounded-2xl border border-slate-800 bg-slate-950/75 p-3.5">
+              <MonsterSprite
+                spriteKey={monster.spriteKey}
+                accentColor={monster.accentColor}
+                animState={monsterAnim}
+                size={96}
+              />
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-end gap-1.5 mb-1">
+                  <span
+                    className={`text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded border ${dsMeta.badgeClass}`}
+                  >
+                    {dsMeta.shortLabel}
+                  </span>
+                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
+                    ATK {monster.attackPower}
+                  </span>
+                </div>
+                <HealthBar
+                  label={monster.name}
+                  sublabel={monster.weaknessLabel}
+                  current={encounter.monsterHp}
+                  max={monster.maxHp}
+                  color="rose"
+                  align="right"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Main Split Workspace */}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 py-4 grid grid-cols-1 lg:grid-cols-12 gap-4 min-h-0">
+        {/* Left Panel */}
+        <div className="lg:col-span-5 flex flex-col rounded-2xl border border-slate-800 bg-slate-900/75 overflow-hidden max-h-[660px]">
+          <div className="flex border-b border-slate-800 bg-slate-950/60 p-1 gap-1">
+            <button
+              onClick={() => setActiveTab('problem')}
+              className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                activeTab === 'problem' ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              Problem
+            </button>
+            <button
+              onClick={() => setActiveTab('hints')}
+              className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                activeTab === 'hints' ? 'bg-slate-800 text-amber-300' : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Lightbulb className="w-3.5 h-3.5" />
+              Hints (-HP)
+              {encounter.unlockedHints.length > 0 && (
+                <span className="text-[10px] font-mono bg-amber-400/20 text-amber-300 px-1.5 rounded">
+                  {encounter.unlockedHints.length}/3
+                </span>
+              )}
+            </button>
+            <button
+              onClick={() => setActiveTab('combat')}
+              className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                activeTab === 'combat' ? 'bg-slate-800 text-emerald-300' : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Activity className="w-3.5 h-3.5" />
+              Big-O & Log
+            </button>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-4 space-y-4">
+            {activeTab === 'problem' && (
+              <>
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <h2 className="text-lg font-bold text-slate-100">{problem.title}</h2>
+                    <span className="text-xs font-mono px-2 py-0.5 rounded-md bg-slate-800 border border-slate-700 text-slate-300">
+                      {problem.difficulty}
+                    </span>
+                  </div>
+                  <p className="text-xs italic text-slate-400 mb-3">&ldquo;{monster.lore}&rdquo;</p>
+                  <p className="text-sm text-slate-200 leading-relaxed">{problem.description}</p>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                    Examples
+                  </div>
+                  {problem.examples.map((ex, i) => (
+                    <div
+                      key={i}
+                      className="rounded-xl bg-slate-950/80 border border-slate-800 p-3 font-mono text-xs space-y-1"
+                    >
+                      <div>
+                        <span className="text-slate-500">Input: </span>
+                        <span className="text-slate-200">{ex.input}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-500">Output: </span>
+                        <span className="text-emerald-300">{ex.output}</span>
+                      </div>
+                      {ex.explanation && (
+                        <div className="text-slate-400 font-sans text-[11px]">{ex.explanation}</div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
+                    Complexity Damage Tiers
+                  </div>
+                  <div className="space-y-1.5">
+                    {problem.expectedTiers.map((tier, idx) => (
+                      <div key={tier.complexity} className="flex items-start gap-2 text-xs">
+                        <span
+                          className={`font-mono font-semibold shrink-0 px-1.5 py-0.5 rounded ${
+                            idx === 0
+                              ? 'bg-emerald-500/15 text-emerald-300'
+                              : 'bg-amber-500/10 text-amber-300'
+                          }`}
+                        >
+                          {tier.complexity}
+                        </span>
+                        <span className="text-slate-300">{tier.approach}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
+
+            {activeTab === 'hints' && (
+              <div className="space-y-3">
+                <div className="rounded-xl bg-amber-500/10 border border-amber-500/25 p-3 text-xs text-amber-200 flex items-start gap-2.5">
+                  <Heart className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                  <span>
+                    Unlocking a hint deducts HP immediately. Land an optimal{' '}
+                    <span className="font-mono font-semibold">{problem.optimalComplexity}</span>{' '}
+                    Critical Hit to recover +10 HP.
+                  </span>
+                </div>
+
+                {problem.hints.map((hint) => {
+                  const unlocked = encounter.unlockedHints.includes(hint.level);
+                  const canAfford = run.playerHp > hint.hpCost && encounter.status === 'idle';
+                  return (
+                    <div
+                      key={hint.level}
+                      className={`rounded-xl border p-3.5 ${
+                        unlocked
+                          ? 'bg-slate-950/90 border-amber-500/35'
+                          : 'bg-slate-950/60 border-slate-800'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-2">
+                        <div className="flex items-center gap-2">
+                          <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">
+                            Tier {hint.level}
+                          </span>
+                          <span className="text-sm font-semibold text-slate-100">{hint.title}</span>
+                        </div>
+                        {!unlocked && (
+                          <button
+                            onClick={() => dispatch({ type: 'UNLOCK_HINT', level: hint.level })}
+                            disabled={!canAfford}
+                            className="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 text-xs font-mono font-semibold disabled:opacity-40 cursor-pointer"
+                          >
+                            Unlock (-{hint.hpCost} HP)
+                          </button>
+                        )}
+                      </div>
+                      {unlocked ? (
+                        <p className="text-xs text-slate-200 leading-relaxed font-mono bg-slate-900 rounded-lg p-2.5 border border-slate-800">
+                          {hint.text}
+                        </p>
+                      ) : (
+                        <p className="text-xs text-slate-500">
+                          {canAfford
+                            ? `Spend ${hint.hpCost} HP to reveal.`
+                            : `Requires more than ${hint.hpCost} HP.`}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {activeTab === 'combat' && (
+              <div className="space-y-4">
+                {encounter.lastResolution && (
+                  <div
+                    className={`rounded-xl border p-3.5 ${
+                      encounter.lastResolution.rating === 'CRITICAL'
+                        ? 'bg-emerald-500/10 border-emerald-500/35'
+                        : encounter.lastResolution.rating === 'MISS'
+                          ? 'bg-rose-500/10 border-rose-500/35'
+                          : 'bg-amber-500/10 border-amber-500/35'
+                    }`}
+                  >
+                    <div className="font-bold text-sm text-slate-100">
+                      {encounter.lastResolution.summary}
+                    </div>
+                    <p className="text-xs text-slate-300 mt-0.5">
+                      {encounter.lastResolution.detail}
+                    </p>
+                  </div>
+                )}
+
+                <OpsCurveChart
+                  samples={encounter.lastOutcome?.opSamples ?? []}
+                  detected={encounter.lastOutcome?.detectedComplexity}
+                  optimal={problem.optimalComplexity}
+                  confidence={encounter.lastOutcome?.fitConfidence}
+                />
+
+                {encounter.lastOutcome?.compileError && (
+                  <div className="rounded-xl border border-rose-500/40 bg-rose-950/40 p-3 text-xs font-mono text-rose-200 flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                    <span className="break-words">{encounter.lastOutcome.compileError}</span>
+                  </div>
+                )}
+
+                {encounter.lastOutcome && encounter.lastOutcome.testResults.length > 0 && (
+                  <div className="space-y-1.5">
+                    <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                      Test Cases
+                    </div>
+                    {encounter.lastOutcome.testResults.map((tr) => (
+                      <div
+                        key={tr.name}
+                        className={`rounded-lg border px-3 py-2 text-xs ${
+                          tr.passed
+                            ? 'bg-emerald-500/5 border-emerald-500/25'
+                            : 'bg-rose-500/10 border-rose-500/30'
+                        }`}
+                      >
+                        <div className="font-semibold text-slate-200 flex items-center gap-1.5">
+                          {tr.passed ? (
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                          ) : (
+                            <XCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                          )}
+                          {tr.name}
+                        </div>
+                        {!tr.passed && (
+                          <div className="font-mono text-[11px] text-slate-300 mt-1">
+                            {tr.error ? (
+                              <div className="text-rose-300">Error: {tr.error}</div>
+                            ) : (
+                              <>
+                                <div>Expected: {JSON.stringify(tr.expected)}</div>
+                                <div className="text-rose-300">Got: {JSON.stringify(tr.actual)}</div>
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="space-y-1.5">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                    Battle Log
+                  </div>
+                  {encounter.log.map((entry) => (
+                    <div
+                      key={entry.id}
+                      className="rounded-lg bg-slate-950/70 border border-slate-800 px-3 py-2 text-xs"
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-[10px] text-slate-500">T{entry.turn}</span>
+                        <span
+                          className={`font-medium ${
+                            entry.kind === 'player-hit' || entry.kind === 'victory'
+                              ? 'text-emerald-300'
+                              : entry.kind === 'hint'
+                                ? 'text-amber-300'
+                                : entry.kind === 'monster-hit' || entry.kind === 'timeout'
+                                  ? 'text-rose-300'
+                                  : 'text-slate-300'
+                          }`}
+                        >
+                          {entry.message}
+                        </span>
+                      </div>
+                      {entry.detail && (
+                        <div className="text-[11px] text-slate-400 mt-0.5 pl-6">{entry.detail}</div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Right Panel: Python Code Editor */}
+        <div className="lg:col-span-7 flex flex-col rounded-2xl border border-slate-800 bg-slate-900/75 overflow-hidden max-h-[660px]">
+          <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-slate-800 bg-slate-950/70">
+            <span className="text-xs font-mono font-semibold px-2.5 py-1 rounded-lg bg-sky-400 text-slate-950">
+              Python 3 (Pyodide)
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setCode(problem.starterPython)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                Reset
+              </button>
+              <button
+                onClick={() => setActiveTab('hints')}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs bg-amber-500/10 border border-amber-500/30 text-amber-300 hover:bg-amber-500/20 transition cursor-pointer"
+              >
+                <Lightbulb className="w-3.5 h-3.5" />
+                Hint (-HP)
+              </button>
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-auto bg-[#282c34]">
+            <CodeMirror
+              value={code}
+              height="470px"
+              theme={oneDark}
+              extensions={extensions}
+              onChange={setCode}
+              className="text-sm font-mono"
+            />
+          </div>
+
+          <div className="border-t border-slate-800 bg-slate-950/90 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="text-xs text-slate-400 font-mono">
+              {isRunning ? (
+                <span className="inline-flex items-center gap-2 text-amber-300">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  {runStatus}
+                </span>
+              ) : (
+                <span>
+                  Target <span className="text-emerald-300 font-semibold">{problem.optimalComplexity}</span> • Press{' '}
+                  <kbd className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">Ctrl+Enter</kbd>
+                </span>
+              )}
+            </div>
+
+            {isMonsterDown ? (
+              <button
+                onClick={() => dispatch({ type: 'NEXT_ENCOUNTER' })}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-300 text-slate-950 font-bold text-sm hover:brightness-110 transition cursor-pointer"
+              >
+                {isFinalRound ? 'Claim Victory' : 'Next Encounter'}
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            ) : (
+              <button
+                onClick={() => void handleAttack()}
+                disabled={isRunning}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-orange-400 text-slate-950 font-bold text-sm hover:brightness-110 active:scale-[0.98] disabled:opacity-50 transition cursor-pointer"
+              >
+                {isRunning ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Swords className="w-4 h-4" />
+                )}
+                {isRunning ? 'Benchmarking...' : 'Run & Attack'}
+              </button>
+            )}
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+}
