@@ -1,12 +1,15 @@
 'use client';
 
-import { complexityBasis } from '@/domain/complexity';
-import type { ComplexityClass, OpSample } from '@/domain/types';
+import { COMPLEXITY_RANK, complexityBasis } from '@/domain/complexity';
+import type { ComplexityClass, OpSample, SpaceSample } from '@/domain/types';
 
 interface OpsCurveChartProps {
   samples: OpSample[];
+  spaceSamples?: SpaceSample[];
   detected?: ComplexityClass;
   optimal: ComplexityClass;
+  detectedSpace?: ComplexityClass;
+  optimalSpace: ComplexityClass;
   confidence?: number;
 }
 
@@ -16,11 +19,24 @@ function formatOps(n: number): string {
   return String(Math.round(n));
 }
 
-export function OpsCurveChart({ samples, detected, optimal, confidence }: OpsCurveChartProps) {
+function formatBytes(bytes: number): string {
+  if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${bytes} B`;
+}
+
+export function OpsCurveChart({
+  samples,
+  spaceSamples = [],
+  detected,
+  optimal,
+  detectedSpace,
+  optimalSpace,
+  confidence,
+}: OpsCurveChartProps) {
   if (samples.length === 0) {
     return (
       <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 text-center text-xs text-slate-400">
-        Pass all correctness tests to plot your deterministic operations curve ops(N).
+        Pass all correctness tests to inspect your Time ops(N) curve and Space memory profile.
       </div>
     );
   }
@@ -59,34 +75,37 @@ export function OpsCurveChart({ samples, detected, optimal, confidence }: OpsCur
     refPolyline = refPts.join(' ');
   }
 
-  const isOptimal = detected === optimal;
+  const isOptimal = detected != null && COMPLEXITY_RANK[detected] <= COMPLEXITY_RANK[optimal];
+  const isSpaceOptimal =
+    detectedSpace != null && COMPLEXITY_RANK[detectedSpace] <= COMPLEXITY_RANK[optimalSpace];
 
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-900/75 p-3">
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-            Operation Curve
-          </span>
-          {detected && (
-            <span
-              className={`font-mono text-xs px-2 py-0.5 rounded-md border font-semibold ${
-                isOptimal
-                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-                  : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
-              }`}
-            >
-              {detected}
+    <div className="rounded-xl border border-slate-800 bg-slate-900/75 p-3 space-y-3">
+      <div>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              Time Curve
             </span>
-          )}
+            {detected && (
+              <span
+                className={`font-mono text-xs px-2 py-0.5 rounded-md border font-semibold ${
+                  isOptimal
+                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                    : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                }`}
+              >
+                {detected}
+              </span>
+            )}
+          </div>
+          <div className="text-[11px] font-mono text-slate-400">
+            Target <span className="text-emerald-300">{optimal}</span>
+            {confidence != null && (
+              <span className="ml-2 text-slate-500">({Math.round(confidence * 100)}% fit)</span>
+            )}
+          </div>
         </div>
-        <div className="text-[11px] font-mono text-slate-400">
-          Target <span className="text-emerald-300">{optimal}</span>
-          {confidence != null && (
-            <span className="ml-2 text-slate-500">({Math.round(confidence * 100)}% fit)</span>
-          )}
-        </div>
-      </div>
 
       <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto overflow-visible">
         {[0, 0.5, 1].map((t) => {
@@ -157,6 +176,46 @@ export function OpsCurveChart({ samples, detected, optimal, confidence }: OpsCur
           </g>
         ))}
       </svg>
+      </div>
+
+      {spaceSamples.length > 0 && (
+        <div className="border-t border-slate-800 pt-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                Space Profile
+              </span>
+              {detectedSpace && (
+                <span
+                  className={`font-mono text-xs px-2 py-0.5 rounded-md border font-semibold ${
+                    isSpaceOptimal
+                      ? 'bg-sky-500/15 text-sky-300 border-sky-500/30'
+                      : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                  }`}
+                >
+                  {detectedSpace}
+                </span>
+              )}
+            </div>
+            <div className="text-[11px] font-mono text-slate-400">
+              Target <span className="text-sky-300">{optimalSpace}</span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-1.5">
+            {spaceSamples.map((sp) => (
+              <div
+                key={sp.n}
+                className="rounded-lg bg-slate-950/80 border border-slate-800 px-2 py-1.5 font-mono text-[10px]"
+              >
+                <div className="text-slate-500">N={sp.n}</div>
+                <div className="text-slate-200 font-semibold">{formatBytes(sp.bytes)}</div>
+                <div className="text-slate-400">depth {sp.maxDepth}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

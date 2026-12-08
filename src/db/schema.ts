@@ -27,6 +27,8 @@ export const attempts = sqliteTable('attempts', {
   rating: text('rating').notNull(),
   detectedComplexity: text('detected_complexity'),
   optimalComplexity: text('optimal_complexity').notNull(),
+  detectedSpaceComplexity: text('detected_space_complexity'),
+  optimalSpaceComplexity: text('optimal_space_complexity').notNull().default('O(n)'),
   damageDealt: integer('damage_dealt').notNull(),
   damageTaken: integer('damage_taken').notNull(),
   createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),

@@ -1,11 +1,13 @@
 export const PYTHON_HARNESS = `
 import ast
 import contextlib
+import gc
 import io
 import json
 import math
 import random
 import sys
+import tracemalloc
 
 
 class TreeNode:
@@ -128,6 +130,47 @@ def _measure_ops(fn, args, counter, max_ops=250000):
         sys.settrace(None)
 
 
+def _measure_space(fn, args, max_calls=250000):
+    peak_bytes = 0
+    gc.collect()
+    if tracemalloc.is_tracing():
+        tracemalloc.stop()
+    tracemalloc.start()
+    tracemalloc.reset_peak()
+    try:
+        fn(*args)
+        _, peak_bytes = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    depth = [0]
+    max_depth = [1]
+    calls = [0]
+
+    def depth_tracer(frame, event, arg):
+        if frame.f_code.co_filename == '<user>':
+            if event == 'call':
+                calls[0] += 1
+                if calls[0] > max_calls:
+                    raise _OpCapError()
+                depth[0] += 1
+                if depth[0] > max_depth[0]:
+                    max_depth[0] = depth[0]
+            elif event == 'return':
+                depth[0] -= 1
+        return depth_tracer
+
+    sys.settrace(depth_tracer)
+    try:
+        fn(*args)
+    except _OpCapError:
+        pass
+    finally:
+        sys.settrace(None)
+
+    return {'bytes': int(peak_bytes), 'maxDepth': int(max_depth[0])}
+
+
 def _run_battle(user_code, problem_json):
     problem = json.loads(problem_json)
     buf = io.StringIO()
@@ -246,6 +289,7 @@ def _run_battle(user_code, problem_json):
     samples = sample_sizes(sizes)
 
     fallback = bench.get('linearFallbackSizes')
+    used_fallback = False
     if (
         fallback
         and len(samples) == len(sizes)
@@ -253,11 +297,41 @@ def _run_battle(user_code, problem_json):
         and samples[-1]['ops'] < 400
     ):
         samples = sample_sizes(fallback)
+        used_fallback = True
+
+    old_limit = sys.getrecursionlimit()
+    try:
+        if old_limit < 2500:
+            sys.setrecursionlimit(2500)
+    except Exception:
+        pass
+
+    if fallback and not used_fallback:
+        space_sizes = [10, 14, 18]
+    else:
+        space_sizes = [64, 192, 512]
+
+    space_samples = []
+    try:
+        # Warm up once on small input so one-time caches don't skew the first space sample
+        fn(*_gen_args(gen, 12))
+        for n in space_sizes:
+            s_args = _gen_args(gen, n)
+            sp = _measure_space(fn, s_args)
+            space_samples.append({'n': n, 'bytes': sp['bytes'], 'maxDepth': sp['maxDepth']})
+    except Exception:
+        space_samples = []
+    finally:
+        try:
+            sys.setrecursionlimit(old_limit)
+        except Exception:
+            pass
 
     return json.dumps({
         'allPassed': True,
         'testResults': results,
         'opSamples': samples,
+        'spaceSamples': space_samples,
         'stdout': buf.getvalue().splitlines()[:30],
     })
 `;

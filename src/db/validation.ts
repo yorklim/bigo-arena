@@ -20,6 +20,8 @@ export const attemptInputSchema = z.object({
   rating: hitRatingSchema,
   detectedComplexity: complexitySchema.nullable(),
   optimalComplexity: complexitySchema,
+  detectedSpaceComplexity: complexitySchema.nullable().optional().default(null),
+  optimalSpaceComplexity: complexitySchema.optional().default('O(n)'),
   damageDealt: z.number().int().min(0).max(10000),
   damageTaken: z.number().int().min(0).max(10000),
 });

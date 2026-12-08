@@ -16,6 +16,7 @@ export const PROBLEMS: Record<string, Problem> = {
     ],
     constraints: ['1 <= len(nums) <= 10^5', 'nums is sorted in strictly ascending order'],
     optimalComplexity: 'O(log n)',
+    optimalSpaceComplexity: 'O(1)',
     starterPython: `def search_target(nums: list[int], target: int) -> int:\n    # Return the index of target, or -1 if absent\n    pass\n`,
     testCases: [
       { name: 'Found in middle', args: [[-1, 0, 3, 5, 9, 12], 9], expected: 4 },
@@ -64,6 +65,7 @@ export const PROBLEMS: Record<string, Problem> = {
     ],
     constraints: ['2 <= len(nums) <= 10^4', 'Exactly one valid pair exists'],
     optimalComplexity: 'O(n)',
+    optimalSpaceComplexity: 'O(n)',
     starterPython: `def two_sum(nums: list[int], target: int) -> list[int]:\n    # Return [i, j] such that nums[i] + nums[j] == target\n    pass\n`,
     testCases: [
       { name: 'Basic pair', args: [[2, 7, 11, 15], 9], expected: [0, 1], compareMode: 'unordered-array' },
@@ -112,6 +114,7 @@ export const PROBLEMS: Record<string, Problem> = {
     ],
     constraints: ['1 <= len(temperatures) <= 10^4'],
     optimalComplexity: 'O(n)',
+    optimalSpaceComplexity: 'O(n)',
     starterPython: `def daily_temperatures(temperatures: list[int]) -> list[int]:\n    # Return days to wait for a warmer temperature for each index\n    pass\n`,
     testCases: [
       { name: 'Classic forecast', args: [[73, 74, 75, 71, 69, 72, 76, 73]], expected: [1, 1, 4, 2, 1, 1, 0, 0] },
@@ -160,6 +163,7 @@ export const PROBLEMS: Record<string, Problem> = {
     ],
     constraints: ['TreeNode has .val, .left, .right', '0 <= nodes <= 5000'],
     optimalComplexity: 'O(n)',
+    optimalSpaceComplexity: 'O(log n)',
     starterPython: `# TreeNode has .val, .left, .right\ndef is_balanced(root) -> bool:\n    # Return True if the tree is height-balanced\n    pass\n`,
     testCases: [
       { name: 'Balanced tree', args: [[3, 9, 20, null, null, 15, 7]], expected: true },
@@ -208,6 +212,7 @@ export const PROBLEMS: Record<string, Problem> = {
     ],
     constraints: ['1 <= len(nums) <= 10^4'],
     optimalComplexity: 'O(n)',
+    optimalSpaceComplexity: 'O(1)',
     starterPython: `def rob(nums: list[int]) -> int:\n    # Return max gold without robbing two adjacent houses\n    pass\n`,
     testCases: [
       { name: 'Four houses', args: [[1, 2, 3, 1]], expected: 4 },

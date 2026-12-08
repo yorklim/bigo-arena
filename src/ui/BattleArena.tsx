@@ -372,6 +372,14 @@ export function BattleArena({ run, encounter, dispatch }: BattleArenaProps) {
                       </div>
                     ))}
                   </div>
+                  <div className="mt-2.5 pt-2.5 border-t border-slate-800 flex items-center justify-between gap-2 text-xs">
+                    <span className="font-mono font-semibold px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300">
+                      Space {problem.optimalSpaceComplexity}
+                    </span>
+                    <span className="text-slate-300 text-right">
+                      +5 HP on Crit or -25% counterattack
+                    </span>
+                  </div>
                 </div>
               </>
             )}
@@ -456,8 +464,11 @@ export function BattleArena({ run, encounter, dispatch }: BattleArenaProps) {
 
                 <OpsCurveChart
                   samples={encounter.lastOutcome?.opSamples ?? []}
+                  spaceSamples={encounter.lastOutcome?.spaceSamples ?? []}
                   detected={encounter.lastOutcome?.detectedComplexity}
                   optimal={problem.optimalComplexity}
+                  detectedSpace={encounter.lastOutcome?.detectedSpaceComplexity}
+                  optimalSpace={problem.optimalSpaceComplexity}
                   confidence={encounter.lastOutcome?.fitConfidence}
                 />
 
@@ -601,7 +612,8 @@ export function BattleArena({ run, encounter, dispatch }: BattleArenaProps) {
                 </span>
               ) : (
                 <span>
-                  Target <span className="text-emerald-300 font-semibold">{problem.optimalComplexity}</span> • Press{' '}
+                  Time <span className="text-emerald-300 font-semibold">{problem.optimalComplexity}</span> • Space{' '}
+                  <span className="text-sky-300 font-semibold">{problem.optimalSpaceComplexity}</span> •{' '}
                   <kbd className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">Ctrl+Enter</kbd>
                 </span>
               )}

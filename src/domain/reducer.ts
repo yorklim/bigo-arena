@@ -197,6 +197,8 @@ export function reduceGame(state: GameState, event: GameEvent): GameState {
         rating: resolution.rating,
         detectedComplexity: resolution.detectedComplexity ?? null,
         optimalComplexity: resolution.optimalComplexity,
+        detectedSpaceComplexity: resolution.detectedSpaceComplexity ?? null,
+        optimalSpaceComplexity: resolution.optimalSpaceComplexity,
         damageDealt: resolution.playerDamageDealt,
         damageTaken: resolution.monsterDamageDealt,
       };

@@ -44,6 +44,7 @@ export interface Problem {
   examples: { input: string; output: string; explanation?: string }[];
   constraints: string[];
   optimalComplexity: ComplexityClass;
+  optimalSpaceComplexity: ComplexityClass;
   starterPython: string;
   testCases: TestCase[];
   benchmark: {
@@ -80,6 +81,12 @@ export interface OpSample {
   capped?: boolean;
 }
 
+export interface SpaceSample {
+  n: number;
+  bytes: number;
+  maxDepth: number;
+}
+
 export interface TestCaseResult {
   name: string;
   passed: boolean;
@@ -94,7 +101,9 @@ export interface ExecutionOutcome {
   compileError?: string;
   timedOut?: boolean;
   opSamples: OpSample[];
+  spaceSamples?: SpaceSample[];
   detectedComplexity?: ComplexityClass;
+  detectedSpaceComplexity?: ComplexityClass;
   fitConfidence?: number;
   stdout: string[];
 }
@@ -108,6 +117,9 @@ export interface CombatResolution {
   playerHeal: number;
   detectedComplexity?: ComplexityClass;
   optimalComplexity: ComplexityClass;
+  detectedSpaceComplexity?: ComplexityClass;
+  optimalSpaceComplexity: ComplexityClass;
+  spaceMastery: boolean;
   summary: string;
   detail: string;
 }
@@ -119,6 +131,8 @@ export interface AttemptRecord {
   rating: HitRating;
   detectedComplexity: ComplexityClass | null;
   optimalComplexity: ComplexityClass;
+  detectedSpaceComplexity: ComplexityClass | null;
+  optimalSpaceComplexity: ComplexityClass;
   damageDealt: number;
   damageTaken: number;
 }

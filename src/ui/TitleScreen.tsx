@@ -180,9 +180,10 @@ export function TitleScreen({
                       {monster.name}
                     </div>
                     <div className="text-xs text-slate-400 truncate mb-1">{prob.title}</div>
-                    <div className="flex items-center gap-3 text-[11px] font-mono">
+                    <div className="flex items-center gap-2.5 text-[11px] font-mono">
                       <span className="text-rose-300">{monster.maxHp} HP</span>
-                      <span className="text-emerald-300">Opt {prob.optimalComplexity}</span>
+                      <span className="text-emerald-300">T:{prob.optimalComplexity}</span>
+                      <span className="text-sky-300">S:{prob.optimalSpaceComplexity}</span>
                     </div>
                   </div>
                 </button>

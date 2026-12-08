@@ -1,9 +1,14 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyComplexity, getDamageTiers, resolveCombat } from './complexity.ts';
+import {
+  classifyComplexity,
+  classifySpaceComplexity,
+  getDamageTiers,
+  resolveCombat,
+} from './complexity.ts';
 import { MONSTERS } from './monsters.ts';
 import { PROBLEMS } from './problems.ts';
-import type { ExecutionOutcome, OpSample } from './types.ts';
+import type { ExecutionOutcome, OpSample, SpaceSample } from './types.ts';
 
 describe('classifyComplexity (deterministic operation samples)', () => {
   it('classifies O(log n) binary search op counts', () => {
@@ -127,5 +132,62 @@ describe('resolveCombat (complexity-scaled battle damage)', () => {
         ['O(2^n)', 'WEAK'],
       ]
     );
+  });
+
+  it('classifies O(1), O(log n), and O(n) space samples and awards Space Mastery bonus', () => {
+    const constSpace: SpaceSample[] = [
+      { n: 64, bytes: 0, maxDepth: 1 },
+      { n: 192, bytes: 0, maxDepth: 1 },
+      { n: 512, bytes: 128, maxDepth: 1 },
+    ];
+    const logSpace: SpaceSample[] = [
+      { n: 64, bytes: 288, maxDepth: 9 },
+      { n: 192, bytes: 288, maxDepth: 10 },
+      { n: 512, bytes: 864, maxDepth: 12 },
+    ];
+    const linearSpace: SpaceSample[] = [
+      { n: 64, bytes: 600, maxDepth: 1 },
+      { n: 192, bytes: 3256, maxDepth: 1 },
+      { n: 512, bytes: 14648, maxDepth: 1 },
+    ];
+
+    assert.equal(classifySpaceComplexity(constSpace), 'O(1)');
+    assert.equal(classifySpaceComplexity(logSpace), 'O(log n)');
+    assert.equal(classifySpaceComplexity(linearSpace), 'O(n)');
+
+    const dragon = MONSTERS.find((m) => m.id === 'memo-dragon')!;
+    const robber = PROBLEMS['house-robber'];
+
+    const optimalBoth = resolveCombat(
+      {
+        allPassed: true,
+        testResults: [],
+        opSamples: [],
+        detectedComplexity: 'O(n)',
+        detectedSpaceComplexity: 'O(1)',
+        stdout: [],
+      },
+      robber,
+      dragon,
+      0
+    );
+    assert.equal(optimalBoth.spaceMastery, true);
+    assert.equal(optimalBoth.playerHeal, 15);
+
+    const suboptimalSpace = resolveCombat(
+      {
+        allPassed: true,
+        testResults: [],
+        opSamples: [],
+        detectedComplexity: 'O(n)',
+        detectedSpaceComplexity: 'O(n)',
+        stdout: [],
+      },
+      robber,
+      dragon,
+      0
+    );
+    assert.equal(suboptimalSpace.spaceMastery, false);
+    assert.equal(suboptimalSpace.playerHeal, 10);
   });
 });

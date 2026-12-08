@@ -33,11 +33,24 @@ export async function ensureSchema(client: Client): Promise<void> {
       rating TEXT NOT NULL,
       detected_complexity TEXT,
       optimal_complexity TEXT NOT NULL,
+      detected_space_complexity TEXT,
+      optimal_space_complexity TEXT NOT NULL DEFAULT 'O(n)',
       damage_dealt INTEGER NOT NULL,
       damage_taken INTEGER NOT NULL,
       created_at INTEGER NOT NULL
     )
   `);
+
+  const cols = await client.execute('PRAGMA table_info(attempts)');
+  const colNames = new Set(cols.rows.map((r) => String(r.name)));
+  if (!colNames.has('detected_space_complexity')) {
+    await client.execute('ALTER TABLE attempts ADD COLUMN detected_space_complexity TEXT');
+  }
+  if (!colNames.has('optimal_space_complexity')) {
+    await client.execute(
+      "ALTER TABLE attempts ADD COLUMN optimal_space_complexity TEXT NOT NULL DEFAULT 'O(n)'"
+    );
+  }
 }
 
 let cachedPromise: Promise<{ client: Client; db: ArenaDb }> | null = null;

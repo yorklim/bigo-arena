@@ -55,6 +55,8 @@ export async function saveCompletedRun(
         rating: a.rating,
         detectedComplexity: a.detectedComplexity,
         optimalComplexity: a.optimalComplexity,
+        detectedSpaceComplexity: a.detectedSpaceComplexity ?? null,
+        optimalSpaceComplexity: a.optimalSpaceComplexity ?? 'O(n)',
         damageDealt: a.damageDealt,
         damageTaken: a.damageTaken,
         createdAt: now,

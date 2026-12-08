@@ -1,5 +1,11 @@
-import { classifyComplexity } from '../domain/complexity.ts';
-import type { ExecutionOutcome, OpSample, Problem, TestCaseResult } from '../domain/types.ts';
+import { classifyComplexity, classifySpaceComplexity } from '../domain/complexity.ts';
+import type {
+  ExecutionOutcome,
+  OpSample,
+  Problem,
+  SpaceSample,
+  TestCaseResult,
+} from '../domain/types.ts';
 import { PYTHON_HARNESS } from './pythonHarness.ts';
 
 interface WorkerRequest {
@@ -59,6 +65,7 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
       testResults: TestCaseResult[];
       compileError?: string;
       opSamples: OpSample[];
+      spaceSamples?: SpaceSample[];
       stdout: string[];
     };
 
@@ -69,9 +76,14 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
     }
 
     const cls = classifyComplexity(parsed.opSamples);
+    const detectedSpaceComplexity =
+      parsed.spaceSamples && parsed.spaceSamples.length >= 2
+        ? classifySpaceComplexity(parsed.spaceSamples)
+        : undefined;
     const outcome: ExecutionOutcome = {
       ...parsed,
       detectedComplexity: cls.complexity,
+      detectedSpaceComplexity,
       fitConfidence: cls.confidence,
     };
     self.postMessage({ type: 'result', outcome });

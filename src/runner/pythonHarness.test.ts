@@ -1,9 +1,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { classifyComplexity } from '../domain/complexity.ts';
+import { classifyComplexity, classifySpaceComplexity } from '../domain/complexity.ts';
 import { PROBLEMS } from '../domain/problems.ts';
-import type { ComplexityClass, OpSample, Problem } from '../domain/types.ts';
+import type { ComplexityClass, OpSample, Problem, SpaceSample } from '../domain/types.ts';
 import { PYTHON_HARNESS } from './pythonHarness.ts';
 
 function runHarnessInPython(code: string, problem: Problem) {
@@ -22,6 +22,7 @@ print(_run_battle(payload['code'], json.dumps(payload['problem'])))
     allPassed: boolean;
     compileError?: string;
     opSamples: OpSample[];
+    spaceSamples: SpaceSample[];
   };
 }
 
@@ -29,12 +30,14 @@ const CASES: {
   label: string;
   problemId: string;
   expectedComplexity: ComplexityClass;
+  expectedSpace: ComplexityClass;
   code: string;
 }[] = [
   {
-    label: 'Binary Search O(log n)',
+    label: 'Binary Search O(log n) time, O(1) space',
     problemId: 'binary-search',
     expectedComplexity: 'O(log n)',
+    expectedSpace: 'O(1)',
     code: `def search_target(nums, target):
     lo, hi = 0, len(nums) - 1
     while lo <= hi:
@@ -48,9 +51,27 @@ const CASES: {
     return -1`,
   },
   {
-    label: 'Binary Search O(n) linear',
+    label: 'Binary Search recursive O(log n) time, O(log n) space',
+    problemId: 'binary-search',
+    expectedComplexity: 'O(log n)',
+    expectedSpace: 'O(log n)',
+    code: `def search_target(nums, target):
+    def go(lo, hi):
+        if lo > hi:
+            return -1
+        mid = (lo + hi) // 2
+        if nums[mid] == target:
+            return mid
+        if nums[mid] < target:
+            return go(mid + 1, hi)
+        return go(lo, mid - 1)
+    return go(0, len(nums) - 1)`,
+  },
+  {
+    label: 'Binary Search O(n) linear time, O(1) space',
     problemId: 'binary-search',
     expectedComplexity: 'O(n)',
+    expectedSpace: 'O(1)',
     code: `def search_target(nums, target):
     for i, x in enumerate(nums):
         if x == target:
@@ -58,9 +79,10 @@ const CASES: {
     return -1`,
   },
   {
-    label: 'Two Sum O(n) dict',
+    label: 'Two Sum O(n) dict time, O(n) space',
     problemId: 'two-sum',
     expectedComplexity: 'O(n)',
+    expectedSpace: 'O(n)',
     code: `def two_sum(nums, target):
     seen = {}
     for i, x in enumerate(nums):
@@ -71,9 +93,10 @@ const CASES: {
     return []`,
   },
   {
-    label: 'Two Sum O(n log n) sorted + two pointers',
+    label: 'Two Sum O(n log n) sorted + two pointers, O(n) space',
     problemId: 'two-sum',
     expectedComplexity: 'O(n log n)',
+    expectedSpace: 'O(n)',
     code: `def two_sum(nums, target):
     pairs = sorted((v, i) for i, v in enumerate(nums))
     l, r = 0, len(pairs) - 1
@@ -88,9 +111,10 @@ const CASES: {
     return []`,
   },
   {
-    label: 'Two Sum O(n^2) nested loops',
+    label: 'Two Sum O(n^2) nested loops, O(1) space',
     problemId: 'two-sum',
     expectedComplexity: 'O(n^2)',
+    expectedSpace: 'O(1)',
     code: `def two_sum(nums, target):
     for i in range(len(nums)):
         for j in range(i + 1, len(nums)):
@@ -99,9 +123,10 @@ const CASES: {
     return []`,
   },
   {
-    label: 'Daily Temperatures O(n) monotonic stack',
+    label: 'Daily Temperatures O(n) monotonic stack, O(n) space',
     problemId: 'daily-temperatures',
     expectedComplexity: 'O(n)',
+    expectedSpace: 'O(n)',
     code: `def daily_temperatures(temperatures):
     ans = [0] * len(temperatures)
     st = []
@@ -113,9 +138,10 @@ const CASES: {
     return ans`,
   },
   {
-    label: 'Daily Temperatures O(n^2) brute force',
+    label: 'Daily Temperatures O(n^2) brute force, O(n) output space',
     problemId: 'daily-temperatures',
     expectedComplexity: 'O(n^2)',
+    expectedSpace: 'O(n)',
     code: `def daily_temperatures(temperatures):
     ans = [0] * len(temperatures)
     for i in range(len(temperatures)):
@@ -126,9 +152,10 @@ const CASES: {
     return ans`,
   },
   {
-    label: 'Balanced Binary Tree O(n) bottom-up DFS',
+    label: 'Balanced Binary Tree O(n) bottom-up DFS, O(log n) space',
     problemId: 'balanced-tree',
     expectedComplexity: 'O(n)',
+    expectedSpace: 'O(log n)',
     code: `def is_balanced(root):
     def dfs(node):
         if not node:
@@ -143,24 +170,28 @@ const CASES: {
     return dfs(root) != -1`,
   },
   {
-    label: 'Balanced Binary Tree O(n log n) top-down height',
+    label: 'Balanced Binary Tree O(n log n) top-down height, O(log n) space',
     problemId: 'balanced-tree',
     expectedComplexity: 'O(n log n)',
+    expectedSpace: 'O(log n)',
     code: `def is_balanced(root):
     def height(node):
         if not node:
             return 0
         return 1 + max(height(node.left), height(node.right))
-    if not root:
-        return True
-    if abs(height(root.left) - height(root.right)) > 1:
-        return False
-    return is_balanced(root.left) and is_balanced(root.right)`,
+    def check(node):
+        if not node:
+            return True
+        if abs(height(node.left) - height(node.right)) > 1:
+            return False
+        return check(node.left) and check(node.right)
+    return check(root)`,
   },
   {
-    label: 'House Robber O(n) DP',
+    label: 'House Robber rolling DP O(n) time, O(1) space',
     problemId: 'house-robber',
     expectedComplexity: 'O(n)',
+    expectedSpace: 'O(1)',
     code: `def rob(nums):
     prev2, prev1 = 0, 0
     for x in nums:
@@ -168,9 +199,21 @@ const CASES: {
     return prev1`,
   },
   {
-    label: 'House Robber O(2^n) naive recursion',
+    label: 'House Robber array DP O(n) time, O(n) space',
+    problemId: 'house-robber',
+    expectedComplexity: 'O(n)',
+    expectedSpace: 'O(n)',
+    code: `def rob(nums):
+    dp = [0] * (len(nums) + 2)
+    for i, x in enumerate(nums):
+        dp[i + 2] = max(dp[i + 1], dp[i] + x)
+    return dp[-1]`,
+  },
+  {
+    label: 'House Robber O(2^n) naive recursion, O(n) call-stack space',
     problemId: 'house-robber',
     expectedComplexity: 'O(2^n)',
+    expectedSpace: 'O(n)',
     code: `def rob(nums):
     def go(i):
         if i >= len(nums):
@@ -180,17 +223,23 @@ const CASES: {
   },
 ];
 
-describe('Python op-counter harness against real optimal and suboptimal solutions', () => {
+describe('Python op-counter and space harness against real optimal and suboptimal solutions', () => {
   for (const tc of CASES) {
-    it(`passes correctness and classifies ${tc.label}`, () => {
+    it(`classifies time and space for ${tc.label}`, () => {
       const res = runHarnessInPython(tc.code, PROBLEMS[tc.problemId]);
       assert.equal(res.compileError, undefined);
       assert.equal(res.allPassed, true);
-      const cls = classifyComplexity(res.opSamples);
+      const timeCls = classifyComplexity(res.opSamples);
       assert.equal(
-        cls.complexity,
+        timeCls.complexity,
         tc.expectedComplexity,
-        `samples=${JSON.stringify(res.opSamples)}`
+        `time samples=${JSON.stringify(res.opSamples)}`
+      );
+      const spaceCls = classifySpaceComplexity(res.spaceSamples);
+      assert.equal(
+        spaceCls,
+        tc.expectedSpace,
+        `space samples=${JSON.stringify(res.spaceSamples)}`
       );
     });
   }
