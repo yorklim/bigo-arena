@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyComplexity, resolveCombat } from './complexity.ts';
+import { classifyComplexity, getDamageTiers, resolveCombat } from './complexity.ts';
 import { MONSTERS } from './monsters.ts';
 import { PROBLEMS } from './problems.ts';
 import type { ExecutionOutcome, OpSample } from './types.ts';
@@ -114,5 +114,18 @@ describe('resolveCombat (complexity-scaled battle damage)', () => {
     assert.equal(res.rating, 'MISS');
     assert.equal(res.playerDamageDealt, 0);
     assert.ok(res.monsterDamageDealt > 0);
+  });
+
+  it('derives spoiler-free damage tiers starting from optimal complexity', () => {
+    const tiers = getDamageTiers('O(n)');
+    assert.deepEqual(
+      tiers.map((t) => [t.complexity, t.rating]),
+      [
+        ['O(n)', 'CRITICAL'],
+        ['O(n log n)', 'SOLID'],
+        ['O(n^2)', 'GLANCING'],
+        ['O(2^n)', 'WEAK'],
+      ]
+    );
   });
 });

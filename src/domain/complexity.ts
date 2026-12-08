@@ -7,6 +7,15 @@ import type {
   Problem,
 } from './types.ts';
 
+export const COMPLEXITY_ORDER: ComplexityClass[] = [
+  'O(1)',
+  'O(log n)',
+  'O(n)',
+  'O(n log n)',
+  'O(n^2)',
+  'O(2^n)',
+];
+
 export const COMPLEXITY_RANK: Record<ComplexityClass, number> = {
   'O(1)': 0,
   'O(log n)': 1,
@@ -15,6 +24,29 @@ export const COMPLEXITY_RANK: Record<ComplexityClass, number> = {
   'O(n^2)': 4,
   'O(2^n)': 5,
 };
+
+export interface DamageTierPreview {
+  complexity: ComplexityClass;
+  rating: 'CRITICAL' | 'SOLID' | 'GLANCING' | 'WEAK';
+  effect: string;
+}
+
+export function getDamageTiers(optimal: ComplexityClass): DamageTierPreview[] {
+  const optimalRank = COMPLEXITY_RANK[optimal];
+  return COMPLEXITY_ORDER.slice(optimalRank).map((complexity) => {
+    const gap = COMPLEXITY_RANK[complexity] - optimalRank;
+    if (gap === 0) {
+      return { complexity, rating: 'CRITICAL', effect: 'Lethal damage + 10 HP heal' };
+    }
+    if (gap === 1) {
+      return { complexity, rating: 'SOLID', effect: '60% boss HP + light counterattack' };
+    }
+    if (gap === 2) {
+      return { complexity, rating: 'GLANCING', effect: '35% boss HP + full counterattack' };
+    }
+    return { complexity, rating: 'WEAK', effect: '20% boss HP + heavy counterattack' };
+  });
+}
 
 export interface ClassificationResult {
   complexity: ComplexityClass;

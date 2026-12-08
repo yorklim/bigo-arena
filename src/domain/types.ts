@@ -44,7 +44,6 @@ export interface Problem {
   examples: { input: string; output: string; explanation?: string }[];
   constraints: string[];
   optimalComplexity: ComplexityClass;
-  expectedTiers: { complexity: ComplexityClass; approach: string }[];
   starterPython: string;
   testCases: TestCase[];
   benchmark: {

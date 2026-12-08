@@ -1,9 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import CodeMirror from '@uiw/react-codemirror';
+import { indentWithTab } from '@codemirror/commands';
+import { indentOnInput, indentUnit } from '@codemirror/language';
 import { python } from '@codemirror/lang-python';
+import { EditorState, Prec } from '@codemirror/state';
 import { oneDark } from '@codemirror/theme-one-dark';
+import { keymap } from '@codemirror/view';
 import {
   Activity,
   AlertTriangle,
@@ -22,6 +26,7 @@ import {
   Swords,
   XCircle,
 } from 'lucide-react';
+import { getDamageTiers } from '@/domain/complexity';
 import { DATA_STRUCTURE_META } from '@/domain/monsters';
 import type { EncounterState, GameEvent, RunState } from '@/domain/types';
 import { pythonRunner } from '@/runner/pythonRunner';
@@ -105,18 +110,45 @@ export function BattleArena({ run, encounter, dispatch }: BattleArenaProps) {
     dispatch({ type: 'ATTACK_RESOLVED', outcome });
   }, [encounter.status, code, problem, dispatch]);
 
+  const handleAttackRef = useRef(handleAttack);
+  handleAttackRef.current = handleAttack;
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
         e.preventDefault();
-        void handleAttack();
+        void handleAttackRef.current();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleAttack]);
+  }, []);
 
-  const extensions = useMemo(() => [python()], []);
+  const extensions = useMemo(
+    () => [
+      python(),
+      EditorState.tabSize.of(4),
+      indentUnit.of('    '),
+      indentOnInput(),
+      Prec.highest(
+        keymap.of([
+          {
+            key: 'Mod-Enter',
+            run: () => {
+              void handleAttackRef.current();
+              return true;
+            },
+          },
+          indentWithTab,
+        ])
+      ),
+    ],
+    []
+  );
+  const damageTiers = useMemo(
+    () => getDamageTiers(problem.optimalComplexity),
+    [problem.optimalComplexity]
+  );
   const isUrgent = encounter.secondsLeft <= 30 && !isMonsterDown;
 
   return (
@@ -323,18 +355,20 @@ export function BattleArena({ run, encounter, dispatch }: BattleArenaProps) {
                     Complexity Damage Tiers
                   </div>
                   <div className="space-y-1.5">
-                    {problem.expectedTiers.map((tier, idx) => (
-                      <div key={tier.complexity} className="flex items-start gap-2 text-xs">
+                    {damageTiers.map((tier) => (
+                      <div key={tier.complexity} className="flex items-center justify-between gap-2 text-xs">
                         <span
                           className={`font-mono font-semibold shrink-0 px-1.5 py-0.5 rounded ${
-                            idx === 0
+                            tier.rating === 'CRITICAL'
                               ? 'bg-emerald-500/15 text-emerald-300'
-                              : 'bg-amber-500/10 text-amber-300'
+                              : tier.rating === 'SOLID'
+                                ? 'bg-amber-500/15 text-amber-300'
+                                : 'bg-rose-500/15 text-rose-300'
                           }`}
                         >
                           {tier.complexity}
                         </span>
-                        <span className="text-slate-300">{tier.approach}</span>
+                        <span className="text-slate-300 text-right">{tier.effect}</span>
                       </div>
                     ))}
                   </div>
@@ -510,10 +544,15 @@ export function BattleArena({ run, encounter, dispatch }: BattleArenaProps) {
         </div>
 
         <div className="lg:col-span-7 flex flex-col rounded-2xl border border-slate-800 bg-slate-900/75 overflow-hidden max-h-[660px]">
-          <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-slate-800 bg-slate-950/70">
-            <span className="text-xs font-mono font-semibold px-2.5 py-1 rounded-lg bg-sky-400 text-slate-950">
-              Python 3 (Pyodide)
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 border-b border-slate-800 bg-slate-950/70">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-mono font-semibold px-2.5 py-1 rounded-lg bg-sky-400 text-slate-950">
+                Python 3 (Pyodide)
+              </span>
+              <span className="text-[11px] font-mono text-slate-400 hidden sm:inline">
+                Tab / Shift+Tab: 4 spaces
+              </span>
+            </div>
             <div className="flex items-center gap-2">
               <button
                 onClick={() => setCode(problem.starterPython)}
@@ -539,6 +578,16 @@ export function BattleArena({ run, encounter, dispatch }: BattleArenaProps) {
               theme={oneDark}
               extensions={extensions}
               onChange={setCode}
+              indentWithTab={false}
+              basicSetup={{
+                lineNumbers: true,
+                highlightActiveLineGutter: true,
+                bracketMatching: true,
+                closeBrackets: true,
+                autocompletion: true,
+                indentOnInput: true,
+                tabSize: 4,
+              }}
               className="text-sm font-mono"
             />
           </div>
