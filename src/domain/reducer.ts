@@ -27,6 +27,7 @@ function createEncounter(monster: Monster): EncounterState {
     paused: false,
     status: 'idle',
     unlockedHints: [],
+    lastTimeoutTurn: null,
     lastOutcome: null,
     lastResolution: null,
     log: [
@@ -98,6 +99,16 @@ export function reduceGame(state: GameState, event: GameEvent): GameState {
       };
     }
 
+    case 'SET_PAUSED': {
+      if (encounter.status !== 'idle') return state;
+      if (encounter.paused === event.paused) return state;
+      return {
+        phase: 'fighting',
+        run,
+        encounter: { ...encounter, paused: event.paused },
+      };
+    }
+
     case 'TOGGLE_FAIL_DAMAGE': {
       return {
         phase: 'fighting',
@@ -138,6 +149,7 @@ export function reduceGame(state: GameState, event: GameEvent): GameState {
           ...encounter,
           turn: encounter.turn + 1,
           secondsLeft: encounter.monster.turnSeconds,
+          lastTimeoutTurn: encounter.turn,
           log: appendLog(
             encounter.log,
             encounter.turn,
@@ -183,7 +195,7 @@ export function reduceGame(state: GameState, event: GameEvent): GameState {
       return {
         phase: 'fighting',
         run,
-        encounter: { ...encounter, status: 'running' },
+        encounter: { ...encounter, status: 'running', lastTimeoutTurn: null },
       };
     }
 

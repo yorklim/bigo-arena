@@ -54,6 +54,39 @@ describe('reduceGame state machine', () => {
     assert.equal(state.run.hpLostToTimers, mimic.attackPower);
     assert.equal(state.encounter.secondsLeft, mimic.turnSeconds);
     assert.equal(state.encounter.turn, 2);
+    assert.equal(state.encounter.lastTimeoutTurn, 1);
+
+    state = reduceGame(state, { type: 'ATTACK_STARTED' });
+    if (state.phase !== 'fighting') return;
+    assert.equal(state.encounter.lastTimeoutTurn, null);
+  });
+
+  it('supports explicit SET_PAUSED for modals and clean exit via RETURN_TO_TITLE', () => {
+    let state = startFight([mimic]);
+    state = reduceGame(state, { type: 'SET_PAUSED', paused: true });
+    assert.equal(state.phase, 'fighting');
+    if (state.phase !== 'fighting') return;
+    assert.equal(state.encounter.paused, true);
+
+    state = reduceGame(state, { type: 'TICK_SECOND' });
+    if (state.phase !== 'fighting') return;
+    assert.equal(state.encounter.secondsLeft, mimic.turnSeconds);
+
+    state = reduceGame(state, { type: 'SET_PAUSED', paused: false });
+    if (state.phase !== 'fighting') return;
+    assert.equal(state.encounter.paused, false);
+
+    state = reduceGame(state, { type: 'TICK_SECOND' });
+    if (state.phase !== 'fighting') return;
+    assert.equal(state.encounter.secondsLeft, mimic.turnSeconds - 1);
+
+    state = reduceGame(state, { type: 'ATTACK_STARTED' });
+    state = reduceGame(state, { type: 'SET_PAUSED', paused: true });
+    if (state.phase !== 'fighting') return;
+    assert.equal(state.encounter.paused, false);
+
+    state = reduceGame(state, { type: 'RETURN_TO_TITLE' });
+    assert.equal(state.phase, 'title');
   });
 
   it('does not decrement the timer while paused or running code', () => {

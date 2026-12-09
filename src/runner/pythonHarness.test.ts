@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { classifyComplexity, classifySpaceComplexity } from '../domain/complexity.ts';
+import { MONSTERS } from '../domain/monsters.ts';
 import { PROBLEMS } from '../domain/problems.ts';
 import type { ComplexityClass, OpSample, Problem, SpaceSample } from '../domain/types.ts';
 import { PYTHON_HARNESS } from './pythonHarness.ts';
@@ -20,6 +21,7 @@ print(_run_battle(payload['code'], json.dumps(payload['problem'])))
   });
   return JSON.parse(stdout.trim()) as {
     allPassed: boolean;
+    testResults: { name: string; passed: boolean }[];
     compileError?: string;
     opSamples: OpSample[];
     spaceSamples: SpaceSample[];
@@ -239,6 +241,43 @@ describe('Python op-counter and space harness against real optimal and suboptima
       assert.equal(
         spaceCls,
         tc.expectedSpace,
+        `space samples=${JSON.stringify(res.spaceSamples)}`
+      );
+    });
+  }
+});
+
+describe('Monster optimal reference solutions verified against real Python harness', () => {
+  for (const monster of MONSTERS) {
+    it(`verifies ${monster.name} (${monster.problemId}) reference solution`, () => {
+      const problem = PROBLEMS[monster.problemId];
+      assert.ok(problem, `missing problem ${monster.problemId}`);
+      assert.ok(monster.referenceSolution.summary.trim().length > 0);
+      assert.ok(
+        monster.referenceSolution.code.includes(`def ${problem.functionName}(`),
+        `referenceSolution.code must implement ${problem.functionName}`
+      );
+
+      const res = runHarnessInPython(monster.referenceSolution.code, problem);
+      assert.equal(res.compileError, undefined);
+      assert.equal(res.allPassed, true);
+
+      const passed = res.testResults.filter((t) => t.passed).length;
+      const total = res.testResults.length;
+      assert.equal(total, problem.testCases.length);
+      assert.equal(passed, total);
+
+      const timeCls = classifyComplexity(res.opSamples);
+      assert.equal(
+        timeCls.complexity,
+        problem.optimalComplexity,
+        `time samples=${JSON.stringify(res.opSamples)}`
+      );
+
+      const spaceCls = classifySpaceComplexity(res.spaceSamples);
+      assert.equal(
+        spaceCls,
+        problem.optimalSpaceComplexity,
         `space samples=${JSON.stringify(res.spaceSamples)}`
       );
     });

@@ -55,6 +55,23 @@ export const MONSTERS: Monster[] = [
     accentColor: '#2dd4bf',
     lore: 'Outruns linear scanners down sorted halls. Halve its search interval to strike cleanly.',
     weaknessLabel: 'Weak to O(log n)',
+    referenceSolution: {
+      code: [
+        'def search_target(nums: list[int], target: int) -> int:',
+        '    lo, hi = 0, len(nums) - 1',
+        '    while lo <= hi:',
+        '        mid = (lo + hi) // 2',
+        '        if nums[mid] == target:',
+        '            return mid',
+        '        if nums[mid] < target:',
+        '            lo = mid + 1',
+        '        else:',
+        '            hi = mid - 1',
+        '    return -1',
+      ].join('\n'),
+      summary:
+        'Iterative binary search halves the remaining search interval on every comparison for O(log n) time. Tracking only two boundary indices keeps auxiliary memory at O(1) space.',
+    },
   },
   {
     id: 'hash-mimic',
@@ -69,6 +86,20 @@ export const MONSTERS: Monster[] = [
     accentColor: '#fbbf24',
     lore: 'Hides paired complements inside key-value vaults. Nested loops barely dent its lid.',
     weaknessLabel: 'Weak to O(n)',
+    referenceSolution: {
+      code: [
+        'def two_sum(nums: list[int], target: int) -> list[int]:',
+        '    seen: dict[int, int] = {}',
+        '    for i, x in enumerate(nums):',
+        '        need = target - x',
+        '        if need in seen:',
+        '            return [seen[need], i]',
+        '        seen[x] = i',
+        '    return []',
+      ].join('\n'),
+      summary:
+        'A single pass with a hash map looks up each complement in O(1) average time for O(n) total time. Storing previously visited values in the dictionary uses O(n) auxiliary space.',
+    },
   },
   {
     id: 'monotonic-gargoyle',
@@ -83,6 +114,21 @@ export const MONSTERS: Monster[] = [
     accentColor: '#38bdf8',
     lore: 'Waits atop cooling forecasts. A monotonic stack resolves its future in one sweep.',
     weaknessLabel: 'Weak to O(n)',
+    referenceSolution: {
+      code: [
+        'def daily_temperatures(temperatures: list[int]) -> list[int]:',
+        '    ans = [0] * len(temperatures)',
+        '    stack: list[int] = []',
+        '    for i, temp in enumerate(temperatures):',
+        '        while stack and temp > temperatures[stack[-1]]:',
+        '            prev = stack.pop()',
+        '            ans[prev] = i - prev',
+        '        stack.append(i)',
+        '    return ans',
+      ].join('\n'),
+      summary:
+        'A monotonic decreasing stack of unresolved indices pushes and pops each day at most once for O(n) time. The output list and stack each hold at most n elements for O(n) space.',
+    },
   },
   {
     id: 'root-sentinel',
@@ -97,6 +143,25 @@ export const MONSTERS: Monster[] = [
     accentColor: '#a78bfa',
     lore: 'Baits travelers into recomputing subtree heights from the top down. Prune bottom up.',
     weaknessLabel: 'Weak to O(n)',
+    referenceSolution: {
+      code: [
+        'def is_balanced(root) -> bool:',
+        '    def dfs(node) -> int:',
+        '        if not node:',
+        '            return 0',
+        '        left = dfs(node.left)',
+        '        if left == -1:',
+        '            return -1',
+        '        right = dfs(node.right)',
+        '        if right == -1 or abs(left - right) > 1:',
+        '            return -1',
+        '        return 1 + max(left, right)',
+        '',
+        '    return dfs(root) != -1',
+      ].join('\n'),
+      summary:
+        'Bottom-up DFS computes subtree height and balance in one pass using a -1 sentinel to short-circuit, visiting each node once in O(n) time. Call-stack depth matches the height of a balanced tree for O(log n) space.',
+    },
   },
   {
     id: 'memo-dragon',
@@ -111,6 +176,17 @@ export const MONSTERS: Monster[] = [
     accentColor: '#fb7185',
     lore: 'Incinerates unmemoized recursion. Fold overlapping states into linear DP.',
     weaknessLabel: 'Weak to O(n)',
+    referenceSolution: {
+      code: [
+        'def rob(nums: list[int]) -> int:',
+        '    prev2, prev1 = 0, 0',
+        '    for x in nums:',
+        '        prev2, prev1 = prev1, max(prev1, prev2 + x)',
+        '    return prev1',
+      ].join('\n'),
+      summary:
+        'Rolling dynamic programming scans the street once, picking the best of skipping a house or adding it to the best total two houses back for O(n) time. Keeping only two scalar variables collapses memory to O(1) space.',
+    },
   },
 ];
 

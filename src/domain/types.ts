@@ -55,6 +55,11 @@ export interface Problem {
   hints: [HintTier, HintTier, HintTier];
 }
 
+export interface ReferenceSolution {
+  code: string;
+  summary: string;
+}
+
 export interface Monster {
   id: string;
   name: string;
@@ -73,6 +78,7 @@ export interface Monster {
   accentColor: string;
   lore: string;
   weaknessLabel: string;
+  referenceSolution: ReferenceSolution;
 }
 
 export interface OpSample {
@@ -174,6 +180,7 @@ export interface EncounterState {
   paused: boolean;
   status: EncounterStatus;
   unlockedHints: (1 | 2 | 3)[];
+  lastTimeoutTurn: number | null;
   lastOutcome: ExecutionOutcome | null;
   lastResolution: CombatResolution | null;
   log: BattleLogEntry[];
@@ -194,6 +201,7 @@ export type GameEvent =
     }
   | { type: 'TICK_SECOND' }
   | { type: 'TOGGLE_PAUSE' }
+  | { type: 'SET_PAUSED'; paused: boolean }
   | { type: 'TOGGLE_FAIL_DAMAGE' }
   | { type: 'UNLOCK_HINT'; level: 1 | 2 | 3 }
   | { type: 'ATTACK_STARTED' }
