@@ -7,6 +7,11 @@ next-env.d.ts
 local.db
 local.db-shm
 local.db-wal
+e2e-test.db
+e2e-test.db-shm
+e2e-test.db-wal
+playwright-report/
+test-results/
 .env
 .env.local
 *.log
