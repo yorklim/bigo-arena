@@ -132,7 +132,6 @@ describe('reduceGame state machine', () => {
       damageOnFailedRun: false,
     });
 
-    // Failed run deals 0 damage to player when toggle is off
     state = reduceGame(state, { type: 'ATTACK_STARTED' });
     state = reduceGame(state, {
       type: 'ATTACK_RESOLVED',
@@ -146,8 +145,8 @@ describe('reduceGame state machine', () => {
     assert.equal(state.phase, 'fighting');
     if (state.phase !== 'fighting') return;
     assert.equal(state.run.playerHp, PLAYER_MAX_HP);
+    assert.equal(state.encounter.log[0]?.kind, 'system');
 
-    // Non-optimal passing hit still deals partial damage AND takes counterattack
     state = reduceGame(state, { type: 'ATTACK_STARTED' });
     state = reduceGame(state, {
       type: 'ATTACK_RESOLVED',
@@ -163,7 +162,6 @@ describe('reduceGame state machine', () => {
     assert.equal(state.encounter.monsterHp, mimic.maxHp - Math.round(mimic.maxHp * 0.4));
     assert.equal(state.run.playerHp, PLAYER_MAX_HP - mimic.attackPower);
 
-    // Flipping toggle ON mid-battle causes subsequent failed run to deal HP damage
     state = reduceGame(state, { type: 'TOGGLE_FAIL_DAMAGE' });
     if (state.phase !== 'fighting') return;
     assert.equal(state.run.damageOnFailedRun, true);
@@ -180,5 +178,41 @@ describe('reduceGame state machine', () => {
     });
     if (state.phase !== 'fighting') return;
     assert.ok(state.run.playerHp < hpBeforeFail);
+    assert.equal(state.encounter.log[0]?.kind, 'monster-hit');
+  });
+
+  it('zeros counterattack damage and omits counterattack text on a lethal non-optimal hit', () => {
+    let state = startFight([mimic]);
+    const glancingHit: ExecutionOutcome = {
+      allPassed: true,
+      testResults: [],
+      opSamples: [],
+      detectedComplexity: 'O(n^2)',
+      detectedSpaceComplexity: 'O(1)',
+      stdout: [],
+    };
+
+    for (let i = 0; i < 2; i++) {
+      state = reduceGame(state, { type: 'ATTACK_STARTED' });
+      state = reduceGame(state, { type: 'ATTACK_RESOLVED', outcome: glancingHit });
+    }
+    assert.equal(state.phase, 'fighting');
+    if (state.phase !== 'fighting') return;
+    assert.ok(state.encounter.monsterHp > 0);
+    const hpBeforeLethal = state.run.playerHp;
+
+    state = reduceGame(state, { type: 'ATTACK_STARTED' });
+    state = reduceGame(state, { type: 'ATTACK_RESOLVED', outcome: glancingHit });
+    assert.equal(state.phase, 'fighting');
+    if (state.phase !== 'fighting') return;
+
+    assert.equal(state.encounter.status, 'monster_down');
+    assert.equal(state.encounter.monsterHp, 0);
+    assert.equal(state.run.playerHp, hpBeforeLethal);
+    assert.equal(state.encounter.lastResolution?.monsterDamageDealt, 0);
+    assert.ok(state.encounter.lastResolution?.detail.includes('lethal damage'));
+    assert.ok(!state.encounter.lastResolution?.detail.includes('counterattack'));
+    const lastAttempt = state.run.attempts[state.run.attempts.length - 1];
+    assert.equal(lastAttempt?.damageTaken, 0);
   });
 });
