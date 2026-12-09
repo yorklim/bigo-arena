@@ -120,6 +120,65 @@ describe('reduceGame state machine', () => {
     if (state.phase !== 'finished') return;
     assert.equal(state.outcome, 'victory');
     assert.equal(state.run.monstersDefeated, 2);
-    assert.equal(state.run.criticalHits, 2);
+    assert.equal(state.run.optimalHits, 2);
+  });
+
+  it('respects damageOnFailedRun toggle while still trading damage on non-optimal passing hits', () => {
+    let state = reduceGame(createInitialState(), {
+      type: 'START_RUN',
+      mode: 'duel',
+      modeLabel: 'Duel',
+      queue: [mimic],
+      damageOnFailedRun: false,
+    });
+
+    // Failed run deals 0 damage to player when toggle is off
+    state = reduceGame(state, { type: 'ATTACK_STARTED' });
+    state = reduceGame(state, {
+      type: 'ATTACK_RESOLVED',
+      outcome: {
+        allPassed: false,
+        testResults: [{ name: 't1', passed: false, expected: [0, 1], actual: [] }],
+        opSamples: [],
+        stdout: [],
+      },
+    });
+    assert.equal(state.phase, 'fighting');
+    if (state.phase !== 'fighting') return;
+    assert.equal(state.run.playerHp, PLAYER_MAX_HP);
+
+    // Non-optimal passing hit still deals partial damage AND takes counterattack
+    state = reduceGame(state, { type: 'ATTACK_STARTED' });
+    state = reduceGame(state, {
+      type: 'ATTACK_RESOLVED',
+      outcome: {
+        allPassed: true,
+        testResults: [],
+        opSamples: [],
+        detectedComplexity: 'O(n^2)',
+        stdout: [],
+      },
+    });
+    if (state.phase !== 'fighting') return;
+    assert.equal(state.encounter.monsterHp, mimic.maxHp - Math.round(mimic.maxHp * 0.4));
+    assert.equal(state.run.playerHp, PLAYER_MAX_HP - mimic.attackPower);
+
+    // Flipping toggle ON mid-battle causes subsequent failed run to deal HP damage
+    state = reduceGame(state, { type: 'TOGGLE_FAIL_DAMAGE' });
+    if (state.phase !== 'fighting') return;
+    assert.equal(state.run.damageOnFailedRun, true);
+    const hpBeforeFail = state.run.playerHp;
+    state = reduceGame(state, { type: 'ATTACK_STARTED' });
+    state = reduceGame(state, {
+      type: 'ATTACK_RESOLVED',
+      outcome: {
+        allPassed: false,
+        testResults: [{ name: 't1', passed: false, expected: [0, 1], actual: [] }],
+        opSamples: [],
+        stdout: [],
+      },
+    });
+    if (state.phase !== 'fighting') return;
+    assert.ok(state.run.playerHp < hpBeforeFail);
   });
 });

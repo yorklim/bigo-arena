@@ -16,13 +16,13 @@ import {
   BookOpen,
   CheckCircle2,
   Clock,
-  Flame,
   Heart,
   Lightbulb,
   Loader2,
   Pause,
   Play,
   RotateCcw,
+  Shield,
   Swords,
   XCircle,
 } from 'lucide-react';
@@ -172,12 +172,21 @@ export function BattleArena({ run, encounter, dispatch }: BattleArenaProps) {
           </div>
 
           <div className="flex items-center gap-2">
-            {run.streak > 0 && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-mono font-semibold">
-                <Flame className="w-3.5 h-3.5" />
-                {run.streak} Crit Streak
-              </span>
-            )}
+            <button
+              type="button"
+              role="switch"
+              aria-checked={run.damageOnFailedRun}
+              onClick={() => dispatch({ type: 'TOGGLE_FAIL_DAMAGE' })}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-mono font-semibold transition cursor-pointer ${
+                run.damageOnFailedRun
+                  ? 'bg-rose-500/10 border-rose-500/35 text-rose-300 hover:bg-rose-500/20'
+                  : 'bg-emerald-500/10 border-emerald-500/35 text-emerald-300 hover:bg-emerald-500/20'
+              }`}
+              title="Toggle whether failed tests or syntax errors deal HP damage"
+            >
+              <Shield className="w-3.5 h-3.5" />
+              Fail Dmg: {run.damageOnFailedRun ? 'ON' : 'OFF'}
+            </button>
             <button
               onClick={() => dispatch({ type: 'TOGGLE_PAUSE' })}
               disabled={encounter.status !== 'idle'}
@@ -359,7 +368,7 @@ export function BattleArena({ run, encounter, dispatch }: BattleArenaProps) {
                       <div key={tier.complexity} className="flex items-center justify-between gap-2 text-xs">
                         <span
                           className={`font-mono font-semibold shrink-0 px-1.5 py-0.5 rounded ${
-                            tier.rating === 'CRITICAL'
+                            tier.rating === 'OPTIMAL'
                               ? 'bg-emerald-500/15 text-emerald-300'
                               : tier.rating === 'SOLID'
                                 ? 'bg-amber-500/15 text-amber-300'
@@ -377,7 +386,7 @@ export function BattleArena({ run, encounter, dispatch }: BattleArenaProps) {
                       Space {problem.optimalSpaceComplexity}
                     </span>
                     <span className="text-slate-300 text-right">
-                      +5 HP on Crit or -25% counterattack
+                      +5 HP on Optimal or -25% counterattack
                     </span>
                   </div>
                 </div>
@@ -391,7 +400,7 @@ export function BattleArena({ run, encounter, dispatch }: BattleArenaProps) {
                   <span>
                     Unlocking a hint deducts HP immediately. Land an optimal{' '}
                     <span className="font-mono font-semibold">{problem.optimalComplexity}</span>{' '}
-                    Critical Hit to recover +10 HP.
+                    hit to recover +10 HP.
                   </span>
                 </div>
 
@@ -446,7 +455,7 @@ export function BattleArena({ run, encounter, dispatch }: BattleArenaProps) {
                 {encounter.lastResolution && (
                   <div
                     className={`rounded-xl border p-3.5 ${
-                      encounter.lastResolution.rating === 'CRITICAL'
+                      encounter.lastResolution.rating === 'OPTIMAL'
                         ? 'bg-emerald-500/10 border-emerald-500/35'
                         : encounter.lastResolution.rating === 'MISS'
                           ? 'bg-rose-500/10 border-rose-500/35'

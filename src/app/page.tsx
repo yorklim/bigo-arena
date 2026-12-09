@@ -12,6 +12,7 @@ import { TitleScreen } from '@/ui/TitleScreen';
 export default function HomePage() {
   const [state, dispatch] = useReducer(reduceGame, undefined, createInitialState);
   const [stats, setStats] = useState<ArenaStatsSummary | null>(null);
+  const [damageOnFailedRun, setDamageOnFailedRun] = useState(true);
 
   const loadStats = useCallback(() => {
     fetch('/api/stats')
@@ -32,6 +33,7 @@ export default function HomePage() {
       mode: 'random-gauntlet',
       modeLabel: 'Random 4-Boss Gauntlet',
       queue: buildRandomGauntlet(4),
+      damageOnFailedRun,
     });
   };
 
@@ -41,6 +43,7 @@ export default function HomePage() {
       mode: 'ds-hunt',
       modeLabel: `${DATA_STRUCTURE_META[ds].shortLabel} Hunt`,
       queue: buildDataStructureHunt(ds),
+      damageOnFailedRun,
     });
   };
 
@@ -50,6 +53,7 @@ export default function HomePage() {
       mode: 'duel',
       modeLabel: `Duel: ${monster.name}`,
       queue: [monster],
+      damageOnFailedRun,
     });
   };
 
@@ -57,6 +61,8 @@ export default function HomePage() {
     return (
       <TitleScreen
         stats={stats}
+        damageOnFailedRun={damageOnFailedRun}
+        onToggleDamageOnFailedRun={() => setDamageOnFailedRun((prev) => !prev)}
         onStartRandomGauntlet={startRandomGauntlet}
         onStartDataStructureHunt={startDataStructureHunt}
         onStartDuel={startDuel}

@@ -108,7 +108,7 @@ export interface ExecutionOutcome {
   stdout: string[];
 }
 
-export type HitRating = 'CRITICAL' | 'SOLID' | 'GLANCING' | 'WEAK' | 'MISS';
+export type HitRating = 'OPTIMAL' | 'SOLID' | 'GLANCING' | 'WEAK' | 'MISS';
 
 export interface CombatResolution {
   rating: HitRating;
@@ -152,10 +152,9 @@ export interface RunState {
   roundIndex: number;
   playerHp: number;
   playerMaxHp: number;
-  streak: number;
-  bestStreak: number;
+  damageOnFailedRun: boolean;
   monstersDefeated: number;
-  criticalHits: number;
+  optimalHits: number;
   hintsUsed: number;
   timeoutsTaken: number;
   hpLostToHints: number;
@@ -186,9 +185,16 @@ export type GameState =
   | { phase: 'finished'; outcome: 'victory' | 'defeat'; run: RunState };
 
 export type GameEvent =
-  | { type: 'START_RUN'; mode: GameMode; modeLabel: string; queue: Monster[] }
+  | {
+      type: 'START_RUN';
+      mode: GameMode;
+      modeLabel: string;
+      queue: Monster[];
+      damageOnFailedRun?: boolean;
+    }
   | { type: 'TICK_SECOND' }
   | { type: 'TOGGLE_PAUSE' }
+  | { type: 'TOGGLE_FAIL_DAMAGE' }
   | { type: 'UNLOCK_HINT'; level: 1 | 2 | 3 }
   | { type: 'ATTACK_STARTED' }
   | { type: 'ATTACK_RESOLVED'; outcome: ExecutionOutcome }

@@ -65,10 +65,9 @@ export function reduceGame(state: GameState, event: GameEvent): GameState {
       roundIndex: 0,
       playerHp: PLAYER_MAX_HP,
       playerMaxHp: PLAYER_MAX_HP,
-      streak: 0,
-      bestStreak: 0,
+      damageOnFailedRun: event.damageOnFailedRun ?? true,
       monstersDefeated: 0,
-      criticalHits: 0,
+      optimalHits: 0,
       hintsUsed: 0,
       timeoutsTaken: 0,
       hpLostToHints: 0,
@@ -99,6 +98,14 @@ export function reduceGame(state: GameState, event: GameEvent): GameState {
       };
     }
 
+    case 'TOGGLE_FAIL_DAMAGE': {
+      return {
+        phase: 'fighting',
+        run: { ...run, damageOnFailedRun: !run.damageOnFailedRun },
+        encounter,
+      };
+    }
+
     case 'TICK_SECOND': {
       if (encounter.paused || encounter.status !== 'idle') {
         return state;
@@ -116,7 +123,6 @@ export function reduceGame(state: GameState, event: GameEvent): GameState {
       const nextRun: RunState = {
         ...run,
         playerHp: nextHp,
-        streak: 0,
         timeoutsTaken: run.timeoutsTaken + 1,
         hpLostToTimers: run.hpLostToTimers + dmg,
       };
@@ -183,12 +189,9 @@ export function reduceGame(state: GameState, event: GameEvent): GameState {
 
     case 'ATTACK_RESOLVED': {
       if (encounter.status !== 'running') return state;
-      const resolution = resolveCombat(
-        event.outcome,
-        encounter.problem,
-        encounter.monster,
-        run.streak
-      );
+      const resolution = resolveCombat(event.outcome, encounter.problem, encounter.monster, {
+        damageOnFailedRun: run.damageOnFailedRun,
+      });
 
       const attempt: AttemptRecord = {
         monsterId: encounter.monster.id,
@@ -210,14 +213,11 @@ export function reduceGame(state: GameState, event: GameEvent): GameState {
         0,
         Math.min(run.playerMaxHp, run.playerHp + resolution.playerHeal - incoming)
       );
-      const nextStreak = resolution.rating === 'CRITICAL' ? run.streak + 1 : 0;
 
       const nextRun: RunState = {
         ...run,
         playerHp: nextPlayerHp,
-        streak: nextStreak,
-        bestStreak: Math.max(run.bestStreak, nextStreak),
-        criticalHits: run.criticalHits + (resolution.rating === 'CRITICAL' ? 1 : 0),
+        optimalHits: run.optimalHits + (resolution.rating === 'OPTIMAL' ? 1 : 0),
         attempts: [...run.attempts, attempt],
       };
 

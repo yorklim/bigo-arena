@@ -11,7 +11,7 @@ const complexitySchema = z.enum([
 
 const dataStructureSchema = z.enum(['array', 'hashmap', 'stack', 'tree', 'dp']);
 
-const hitRatingSchema = z.enum(['CRITICAL', 'SOLID', 'GLANCING', 'WEAK', 'MISS']);
+const hitRatingSchema = z.enum(['OPTIMAL', 'CRITICAL', 'SOLID', 'GLANCING', 'WEAK', 'MISS']);
 
 export const attemptInputSchema = z.object({
   monsterId: z.string().min(1).max(64),
@@ -31,13 +31,12 @@ export const saveRunPayloadSchema = z.object({
   modeLabel: z.string().min(1).max(80),
   outcome: z.enum(['victory', 'defeat']),
   monstersDefeated: z.number().int().min(0).max(1000),
-  criticalHits: z.number().int().min(0).max(1000),
+  optimalHits: z.number().int().min(0).max(1000),
   hintsUsed: z.number().int().min(0).max(1000),
   timeoutsTaken: z.number().int().min(0).max(1000),
   hpLostToHints: z.number().int().min(0).max(10000),
   hpLostToTimers: z.number().int().min(0).max(10000),
   remainingHp: z.number().int().min(0).max(100),
-  bestStreak: z.number().int().min(0).max(1000),
   attempts: z.array(attemptInputSchema).max(200),
 });
 

@@ -13,13 +13,12 @@ describe('DB repository and boundary validation', () => {
         modeLabel: 'Random Gauntlet',
         outcome: 'victory',
         monstersDefeated: 2,
-        criticalHits: 1,
+        optimalHits: 1,
         hintsUsed: 1,
         timeoutsTaken: 0,
         hpLostToHints: 10,
         hpLostToTimers: 0,
         remainingHp: 72,
-        bestStreak: 1,
         attempts: [
           {
             monsterId: 'hash-mimic',
@@ -28,14 +27,14 @@ describe('DB repository and boundary validation', () => {
             rating: 'GLANCING',
             detectedComplexity: 'O(n^2)',
             optimalComplexity: 'O(n)',
-            damageDealt: 35,
+            damageDealt: 40,
             damageTaken: 18,
           },
           {
             monsterId: 'hash-mimic',
             dataStructure: 'hashmap',
             problemId: 'two-sum',
-            rating: 'CRITICAL',
+            rating: 'OPTIMAL',
             detectedComplexity: 'O(n)',
             optimalComplexity: 'O(n)',
             damageDealt: 100,
@@ -54,8 +53,8 @@ describe('DB repository and boundary validation', () => {
 
       const hashMastery = stats.mastery.find((m) => m.dataStructure === 'hashmap')!;
       assert.equal(hashMastery.totalAttempts, 2);
-      assert.equal(hashMastery.criticalHits, 1);
-      assert.equal(hashMastery.critRate, 50);
+      assert.equal(hashMastery.optimalHits, 1);
+      assert.equal(hashMastery.optimalRate, 50);
     } finally {
       client.close();
     }
