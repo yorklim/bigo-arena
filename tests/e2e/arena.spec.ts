@@ -1,0 +1,120 @@
+import { expect, test, type Page } from '@playwright/test';
+
+async function replaceEditorCode(page: Page, code: string) {
+  const editor = page.locator('.cm-content').first();
+  await editor.click();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.insertText(code);
+}
+
+test.describe('Big-O Arena UI & E2E flows', () => {
+  test('renders Title Screen, Bestiary targets, and Failed-Run Damage toggle', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: /Big-O Arena/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Start Random 4-Boss Gauntlet/i })).toBeVisible();
+    await expect(page.getByText('Hash Mimic')).toBeVisible();
+    await expect(page.getByText('Memoization Dragon')).toBeVisible();
+    await expect(page.getByText('T:O(n)').first()).toBeVisible();
+    await expect(page.getByText('S:O(1)').first()).toBeVisible();
+
+    const failToggle = page.getByRole('switch', { name: /Failed-Run Damage/i });
+    await expect(failToggle).toHaveAttribute('aria-checked', 'true');
+    await failToggle.click();
+    await expect(failToggle).toHaveAttribute('aria-checked', 'false');
+
+    await page.getByRole('button', { name: /Hash Mimic/i }).click();
+    await expect(page.getByRole('switch', { name: /Fail Dmg: OFF/i })).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test('keeps damage tiers spoiler-free, deducts HP on hints, and indents 4 spaces on Tab', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: /Hash Mimic/i }).click();
+
+    await expect(page.getByText('100% boss HP + 10 HP heal')).toBeVisible();
+    await expect(page.getByText(/Single-pass dict/i)).toHaveCount(0);
+
+    await page.getByRole('button', { name: /Hints \(-HP\)/i }).click();
+    await page.getByRole('button', { name: /Unlock \(-10 HP\)/i }).click();
+    await expect(page.getByText('90 / 100 HP')).toBeVisible();
+    await expect(page.getByText(/target - x/i)).toBeVisible();
+
+    const passLine = page.locator('.cm-line', { hasText: 'pass' }).first();
+    await passLine.click();
+    await page.keyboard.press('Home');
+    await page.keyboard.press('Tab');
+
+    await expect(page.locator('.cm-editor.cm-focused')).toHaveCount(1);
+    const updatedLine = await page.locator('.cm-line', { hasText: 'pass' }).first().textContent();
+    expect(updatedLine?.startsWith('        ')).toBe(true);
+  });
+
+  test('protects HP on failed run when Fail Dmg is OFF and trades damage on O(n^2) brute force', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await page.getByRole('switch', { name: /Failed-Run Damage/i }).click();
+    await page.getByRole('button', { name: /Hash Mimic/i }).click();
+
+    await page.getByRole('button', { name: /Run & Attack/i }).click();
+    await expect(page.getByText(/Attack Missed \(0\/4 tests passed\)/i).first()).toBeVisible();
+    await expect(page.getByText('100 / 100 HP')).toHaveCount(2);
+
+    await replaceEditorCode(
+      page,
+      [
+        'def two_sum(nums, target):',
+        '    for i in range(len(nums)):',
+        '        for j in range(i + 1, len(nums)):',
+        '            if nums[i] + nums[j] == target:',
+        '                return [i, j]',
+        '    return []',
+      ].join('\n')
+    );
+
+    await page.getByRole('button', { name: /Run & Attack/i }).click();
+    await expect(page.getByText(/GLANCING BLOW \(Time O\(n\^2\) Brute Force\)/i).first()).toBeVisible();
+    await expect(page.getByText('60 / 100 HP')).toBeVisible();
+    await expect(page.getByText('86 / 100 HP')).toBeVisible();
+  });
+
+  test('defeats Memoization Dragon with O(n) time / O(1) space and persists stats to SQLite', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    await page.goto('/');
+    await page.getByRole('button', { name: /Memoization Dragon/i }).click();
+
+    await replaceEditorCode(
+      page,
+      [
+        'def rob(nums):',
+        '    prev2, prev1 = 0, 0',
+        '    for x in nums:',
+        '        prev2, prev1 = prev1, max(prev1, prev2 + x)',
+        '    return prev1',
+      ].join('\n')
+    );
+
+    await page.getByRole('button', { name: /Run & Attack/i }).click();
+    await expect(page.getByText(/OPTIMAL HIT\. Time O\(n\), Space O\(1\)/i).first()).toBeVisible();
+    await expect(page.getByText('Space Profile')).toBeVisible();
+    await expect(page.getByText('0 / 125 HP')).toBeVisible();
+
+    await page.getByRole('button', { name: /Claim Victory/i }).first().click();
+    await expect(page.getByText('Gauntlet Conquered')).toBeVisible();
+    await expect(page.getByText('Run recorded to SQLite database')).toBeVisible();
+
+    await page.getByRole('button', { name: /Arena Menu/i }).click();
+    await expect(page.getByText(/100% optimal/i).first()).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+});
