@@ -100,7 +100,7 @@ export function reduceGame(state: GameState, event: GameEvent): GameState {
     }
 
     case 'SET_PAUSED': {
-      if (encounter.status !== 'idle') return state;
+      if (encounter.status !== 'idle' && encounter.status !== 'running') return state;
       if (encounter.paused === event.paused) return state;
       return {
         phase: 'fighting',

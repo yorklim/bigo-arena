@@ -83,7 +83,31 @@ describe('reduceGame state machine', () => {
     state = reduceGame(state, { type: 'ATTACK_STARTED' });
     state = reduceGame(state, { type: 'SET_PAUSED', paused: true });
     if (state.phase !== 'fighting') return;
-    assert.equal(state.encounter.paused, false);
+    assert.equal(state.encounter.status, 'running');
+    assert.equal(state.encounter.paused, true);
+
+    state = reduceGame(state, {
+      type: 'ATTACK_RESOLVED',
+      outcome: {
+        allPassed: false,
+        testResults: [{ name: 't1', passed: false, expected: [0, 1], actual: [] }],
+        opSamples: [],
+        stdout: [],
+      },
+    });
+    if (state.phase !== 'fighting') return;
+    assert.equal(state.encounter.status, 'idle');
+    assert.equal(state.encounter.paused, true);
+    const secondsWhilePaused = state.encounter.secondsLeft;
+
+    state = reduceGame(state, { type: 'TICK_SECOND' });
+    if (state.phase !== 'fighting') return;
+    assert.equal(state.encounter.secondsLeft, secondsWhilePaused);
+
+    state = reduceGame(state, { type: 'SET_PAUSED', paused: false });
+    state = reduceGame(state, { type: 'TICK_SECOND' });
+    if (state.phase !== 'fighting') return;
+    assert.equal(state.encounter.secondsLeft, secondsWhilePaused - 1);
 
     state = reduceGame(state, { type: 'RETURN_TO_TITLE' });
     assert.equal(state.phase, 'title');

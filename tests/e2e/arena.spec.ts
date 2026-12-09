@@ -127,6 +127,9 @@ test.describe('Big-O Arena UI & E2E flows', () => {
     await page.goto('/');
     await page.getByRole('button', { name: /Hash Mimic/i }).click();
 
+    await page.getByRole('switch', { name: /Fail Dmg: ON/i }).click();
+    await expect(page.getByRole('switch', { name: /Fail Dmg: OFF/i })).toBeVisible();
+
     await page.getByRole('button', { name: /Exit Battle/i }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
@@ -134,6 +137,16 @@ test.describe('Big-O Arena UI & E2E flows', () => {
     await expect(dialog.getByText('Hash Mimic')).toBeVisible();
     await expect(dialog.getByText('100 / 100 HP remaining').first()).toBeVisible();
     await expect(page.getByText('Paused', { exact: true })).toBeVisible();
+
+    await expect(dialog.getByRole('button', { name: /Continue Battle/i })).toBeFocused();
+    for (let i = 0; i < 6; i++) {
+      await page.keyboard.press('Tab');
+      const focusedInsideDialog = await page.evaluate(() => {
+        const dialogEl = document.querySelector('[role="dialog"]');
+        return Boolean(dialogEl && document.activeElement && dialogEl.contains(document.activeElement));
+      });
+      expect(focusedInsideDialog).toBe(true);
+    }
 
     await dialog.getByRole('button', { name: /Preview Optimal Solution/i }).click();
     await expect(dialog.getByText('def two_sum(nums: list[int], target: int) -> list[int]:')).toBeVisible();
@@ -144,6 +157,7 @@ test.describe('Big-O Arena UI & E2E flows', () => {
 
     await dialog.getByRole('button', { name: /Continue Battle/i }).click();
     await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Exit Battle/i })).toBeFocused();
     await expect(page.getByRole('button', { name: /Run & Attack/i })).toBeVisible();
     await expect(page.getByText('Boss Strike In')).toBeVisible();
 
@@ -153,6 +167,9 @@ test.describe('Big-O Arena UI & E2E flows', () => {
 
     await expect(page.getByRole('heading', { name: /Big-O Arena/i })).toBeVisible();
     await expect(page.getByRole('button', { name: /Start Random 4-Boss Gauntlet/i })).toBeVisible();
+    const titleFailToggle = page.getByRole('switch', { name: /Failed-Run Damage: OFF/i });
+    await expect(titleFailToggle).toBeVisible();
+    await expect(titleFailToggle).toHaveAttribute('aria-checked', 'false');
     expect(errors).toEqual([]);
   });
 
