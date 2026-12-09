@@ -150,4 +150,60 @@ describe('HTTP API route handlers (/api/runs and /api/stats)', () => {
       client.close();
     }
   });
+
+  it('returns 400 on malformed JSON or invalid payload before resolving DB', async () => {
+    let dbCalls = 0;
+    const failingDb = async () => {
+      dbCalls += 1;
+      throw new Error('SQLITE_CANTOPEN');
+    };
+
+    const badJsonRes = await handlePostRun(jsonPostRequest('{broken'), failingDb);
+    assert.equal(badJsonRes.status, 400);
+    assert.match(badJsonRes.headers.get('content-type') ?? '', /application\/json/);
+    assert.deepEqual(await badJsonRes.json(), { error: 'Invalid JSON body' });
+    assert.equal(dbCalls, 0);
+
+    const invalidPayloadRes = await handlePostRun(
+      jsonPostRequest({ mode: 'nope', remainingHp: -5 }),
+      failingDb
+    );
+    assert.equal(invalidPayloadRes.status, 400);
+    assert.match(invalidPayloadRes.headers.get('content-type') ?? '', /application\/json/);
+    const invalidBody = (await invalidPayloadRes.json()) as { error: string; details?: unknown };
+    assert.equal(invalidBody.error, 'Validation failed');
+    assert.ok(invalidBody.details);
+    assert.equal(dbCalls, 0);
+  });
+
+  it('returns JSON 500 when DB connection fails on GET /api/stats and POST /api/runs', async () => {
+    const failingDb = async () => {
+      throw new Error('DB unavailable');
+    };
+
+    const getRes = await handleGetStats(failingDb);
+    assert.equal(getRes.status, 500);
+    assert.match(getRes.headers.get('content-type') ?? '', /application\/json/);
+    assert.deepEqual(await getRes.json(), { error: 'Failed to load stats.' });
+
+    const postRes = await handlePostRun(
+      jsonPostRequest({
+        mode: 'duel',
+        modeLabel: 'Duel: Hash Mimic',
+        outcome: 'victory',
+        monstersDefeated: 1,
+        optimalHits: 1,
+        hintsUsed: 0,
+        timeoutsTaken: 0,
+        hpLostToHints: 0,
+        hpLostToTimers: 0,
+        remainingHp: 100,
+        attempts: [],
+      }),
+      failingDb
+    );
+    assert.equal(postRes.status, 500);
+    assert.match(postRes.headers.get('content-type') ?? '', /application\/json/);
+    assert.deepEqual(await postRes.json(), { error: 'Failed to save run.' });
+  });
 });

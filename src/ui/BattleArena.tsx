@@ -75,6 +75,11 @@ export function BattleArena({ run, encounter, dispatch }: BattleArenaProps) {
   const [showExitSolution, setShowExitSolution] = useState(false);
   const [showTimeoutSolution, setShowTimeoutSolution] = useState(false);
   const pausedBeforeExitRef = useRef(false);
+  const wasExitModalOpenRef = useRef(false);
+  const arenaContentRef = useRef<HTMLDivElement>(null);
+  const exitBtnRef = useRef<HTMLButtonElement>(null);
+  const exitDialogRef = useRef<HTMLDivElement>(null);
+  const continueBtnRef = useRef<HTMLButtonElement>(null);
   const sfxEnabledRef = useRef(sfxEnabled);
   sfxEnabledRef.current = sfxEnabled;
   const vfxCounterRef = useRef(0);
@@ -114,22 +119,60 @@ export function BattleArena({ run, encounter, dispatch }: BattleArenaProps) {
     }
   }, [encounter.lastTimeoutTurn]);
 
+  useEffect(() => {
+    const bgEl = arenaContentRef.current;
+    if (bgEl) {
+      bgEl.inert = exitModalOpen;
+    }
+    if (exitModalOpen) {
+      continueBtnRef.current?.focus();
+    } else if (wasExitModalOpenRef.current) {
+      exitBtnRef.current?.focus();
+    }
+    wasExitModalOpenRef.current = exitModalOpen;
+  }, [exitModalOpen]);
+
   const openExitModal = useCallback(() => {
+    if (exitModalOpen) return;
     pausedBeforeExitRef.current = encounter.paused;
     setShowExitSolution(false);
     setExitModalOpen(true);
-    if (!encounter.paused && encounter.status === 'idle') {
+    if (!encounter.paused && encounter.status !== 'monster_down') {
       dispatch({ type: 'SET_PAUSED', paused: true });
     }
-  }, [encounter.paused, encounter.status, dispatch]);
+  }, [exitModalOpen, encounter.paused, encounter.status, dispatch]);
 
   const closeExitModal = useCallback(() => {
     setExitModalOpen(false);
     setShowExitSolution(false);
-    if (!pausedBeforeExitRef.current && encounter.status === 'idle') {
+    if (!pausedBeforeExitRef.current && encounter.status !== 'monster_down') {
       dispatch({ type: 'SET_PAUSED', paused: false });
     }
   }, [encounter.status, dispatch]);
+
+  const handleExitDialogKeyDown = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'Tab') return;
+    const dialogEl = exitDialogRef.current;
+    if (!dialogEl) return;
+    const focusables = Array.from(
+      dialogEl.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      )
+    );
+    if (focusables.length === 0) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    const active = document.activeElement as HTMLElement | null;
+    if (e.shiftKey) {
+      if (!active || active === first || !dialogEl.contains(active)) {
+        e.preventDefault();
+        last.focus();
+      }
+    } else if (!active || active === last || !dialogEl.contains(active)) {
+      e.preventDefault();
+      first.focus();
+    }
+  }, []);
 
   useEffect(() => {
     if (encounter.paused || exitModalOpen || encounter.status !== 'idle') return;
@@ -145,11 +188,20 @@ export function BattleArena({ run, encounter, dispatch }: BattleArenaProps) {
   useEffect(() => {
     if (!latestLogId || latestLogId === lastHandledLogIdRef.current) return;
     lastHandledLogIdRef.current = latestLogId;
-    if (!latestLogKind || latestLogKind === 'system') return;
+    if (!latestLogKind) return;
 
     let vfxEvent: CombatVfxEvent | null = null;
 
-    if (latestLogKind === 'timeout') {
+    if (latestLogKind === 'system') {
+      if (!lastResolution || lastResolution.rating !== 'MISS') return;
+      vfxEvent = buildCombatVfxEvent({
+        id: ++vfxCounterRef.current,
+        kind: 'combat',
+        resolution: lastResolution,
+        monster,
+        monsterDefeated: false,
+      });
+    } else if (latestLogKind === 'timeout') {
       setMonsterAnim('attack');
       setPlayerAnim('hit');
       vfxEvent = buildCombatVfxEvent({
@@ -159,8 +211,10 @@ export function BattleArena({ run, encounter, dispatch }: BattleArenaProps) {
         playerDamage: monster.attackPower,
       });
     } else if (latestLogKind === 'monster-hit') {
-      setMonsterAnim('attack');
-      setPlayerAnim('hit');
+      if (!lastResolution || lastResolution.monsterDamageDealt > 0) {
+        setMonsterAnim('attack');
+        setPlayerAnim('hit');
+      }
       if (lastResolution) {
         vfxEvent = buildCombatVfxEvent({
           id: ++vfxCounterRef.current,
@@ -288,10 +342,12 @@ export function BattleArena({ run, encounter, dispatch }: BattleArenaProps) {
 
   return (
     <div className="min-h-screen arena-grid-bg text-slate-100 flex flex-col">
+      <div ref={arenaContentRef} className="flex-1 flex flex-col">
       <header className="border-b border-slate-800 bg-slate-950/85 backdrop-blur-md sticky top-0 z-30">
         <div className="max-w-7xl mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <button
+              ref={exitBtnRef}
               type="button"
               onClick={openExitModal}
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-rose-200 hover:text-white bg-rose-500/15 hover:bg-rose-500/25 px-3 py-1.5 rounded-lg border border-rose-500/40 transition cursor-pointer"
@@ -856,6 +912,7 @@ export function BattleArena({ run, encounter, dispatch }: BattleArenaProps) {
           </div>
         </div>
       </main>
+      </div>
 
       {exitModalOpen && (
         <div
@@ -863,10 +920,12 @@ export function BattleArena({ run, encounter, dispatch }: BattleArenaProps) {
           onClick={closeExitModal}
         >
           <div
+            ref={exitDialogRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="exit-battle-dialog-title"
             onClick={(e) => e.stopPropagation()}
+            onKeyDown={handleExitDialogKeyDown}
             className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900 p-6 shadow-2xl space-y-5"
           >
             <div className="flex items-start justify-between gap-3">
@@ -945,6 +1004,7 @@ export function BattleArena({ run, encounter, dispatch }: BattleArenaProps) {
 
             <div className="flex flex-wrap justify-end gap-2.5 pt-2 border-t border-slate-800">
               <button
+                ref={continueBtnRef}
                 type="button"
                 onClick={closeExitModal}
                 className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 text-sm font-semibold transition cursor-pointer"

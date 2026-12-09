@@ -4,7 +4,7 @@ import { useCallback, useEffect, useReducer, useState } from 'react';
 import type { ArenaStatsSummary } from '@/db/repository';
 import { buildDataStructureHunt, buildRandomGauntlet, DATA_STRUCTURE_META } from '@/domain/monsters';
 import { createInitialState, reduceGame } from '@/domain/reducer';
-import type { DataStructureType, Monster } from '@/domain/types';
+import type { DataStructureType, GameEvent, Monster } from '@/domain/types';
 import { BattleArena } from '@/ui/BattleArena';
 import { RunSummary } from '@/ui/RunSummary';
 import { TitleScreen } from '@/ui/TitleScreen';
@@ -26,6 +26,13 @@ export default function HomePage() {
   useEffect(() => {
     loadStats();
   }, [loadStats]);
+
+  const handleDispatch = useCallback((event: GameEvent) => {
+    if (event.type === 'TOGGLE_FAIL_DAMAGE') {
+      setDamageOnFailedRun((prev) => !prev);
+    }
+    dispatch(event);
+  }, []);
 
   const startRandomGauntlet = () => {
     dispatch({
@@ -83,6 +90,6 @@ export default function HomePage() {
   }
 
   return (
-    <BattleArena run={state.run} encounter={state.encounter} dispatch={dispatch} />
+    <BattleArena run={state.run} encounter={state.encounter} dispatch={handleDispatch} />
   );
 }

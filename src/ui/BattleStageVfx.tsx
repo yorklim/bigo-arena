@@ -102,7 +102,6 @@ export function BattleStageVfx({ event }: BattleStageVfxProps) {
       aria-hidden="true"
       className="pointer-events-none absolute inset-0 z-20 overflow-hidden"
     >
-      {/* Complexity-scaled hero attack VFX */}
       {attackStyle === 'optimal_beam' && (
         <>
           <svg
@@ -245,7 +244,6 @@ export function BattleStageVfx({ event }: BattleStageVfxProps) {
         </div>
       )}
 
-      {/* Monster-themed counterattack visual on Hero side */}
       {counterTheme && (
         <div className="absolute left-[13%] top-1/2 -translate-y-1/2 w-32 h-32 flex items-center justify-center">
           <div
@@ -329,7 +327,6 @@ export function BattleStageVfx({ event }: BattleStageVfxProps) {
         </div>
       )}
 
-      {/* Floating Boss combat callout */}
       {popups.bossDamage !== null && (
         <div
           data-testid="vfx-boss-popup"
@@ -346,7 +343,6 @@ export function BattleStageVfx({ event }: BattleStageVfxProps) {
         </div>
       )}
 
-      {/* Floating Hero combat callout */}
       {showPlayerPopup && (
         <div
           data-testid="vfx-player-popup"

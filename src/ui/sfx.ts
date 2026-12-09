@@ -13,7 +13,7 @@ interface ToneSpec {
 
 let sharedContext: AudioContext | null = null;
 
-function getAudioContext(): AudioContext | null {
+function openAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
   if (sharedContext) return sharedContext;
 
@@ -21,8 +21,12 @@ function getAudioContext(): AudioContext | null {
   const AudioCtx = window.AudioContext ?? win.webkitAudioContext;
   if (!AudioCtx) return null;
 
-  sharedContext = new AudioCtx();
-  return sharedContext;
+  try {
+    sharedContext = new AudioCtx();
+    return sharedContext;
+  } catch {
+    return null;
+  }
 }
 
 function scheduleTone(ctx: AudioContext, baseTime: number, spec: ToneSpec): void {
@@ -83,19 +87,19 @@ const SFX_PATTERNS: Record<CombatSfxKind, ToneSpec[]> = {
 
 export function playCombatSfx(kind: CombatSfxKind, enabled: boolean): void {
   if (!enabled) return;
+  const tones = SFX_PATTERNS[kind];
+  const ctx = openAudioContext();
+  if (!ctx) return;
+
+  if (ctx.state === 'suspended') {
+    void ctx.resume().catch(() => {});
+  }
+
   try {
-    const ctx = getAudioContext();
-    if (!ctx) return;
-
-    if (ctx.state === 'suspended') {
-      void ctx.resume().catch(() => {});
-    }
-
     const baseTime = ctx.currentTime + 0.01;
-    for (const tone of SFX_PATTERNS[kind]) {
+    for (const tone of tones) {
       scheduleTone(ctx, baseTime, tone);
     }
   } catch {
-    // Ignore browser audio restriction or unsupported Web Audio environments.
   }
 }
