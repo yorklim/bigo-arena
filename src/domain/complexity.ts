@@ -28,7 +28,7 @@ export const COMPLEXITY_RANK: Record<ComplexityClass, number> = {
 
 export interface DamageTierPreview {
   complexity: ComplexityClass;
-  rating: 'CRITICAL' | 'SOLID' | 'GLANCING' | 'WEAK';
+  rating: 'OPTIMAL' | 'SOLID' | 'GLANCING' | 'WEAK';
   effect: string;
 }
 
@@ -37,15 +37,15 @@ export function getDamageTiers(optimal: ComplexityClass): DamageTierPreview[] {
   return COMPLEXITY_ORDER.slice(optimalRank).map((complexity) => {
     const gap = COMPLEXITY_RANK[complexity] - optimalRank;
     if (gap === 0) {
-      return { complexity, rating: 'CRITICAL', effect: 'Lethal damage + 10 HP heal' };
+      return { complexity, rating: 'OPTIMAL', effect: '100% boss HP + 10 HP heal' };
     }
     if (gap === 1) {
-      return { complexity, rating: 'SOLID', effect: '60% boss HP + light counterattack' };
+      return { complexity, rating: 'SOLID', effect: '65% boss HP + light counterattack' };
     }
     if (gap === 2) {
-      return { complexity, rating: 'GLANCING', effect: '35% boss HP + full counterattack' };
+      return { complexity, rating: 'GLANCING', effect: '40% boss HP + full counterattack' };
     }
-    return { complexity, rating: 'WEAK', effect: '20% boss HP + heavy counterattack' };
+    return { complexity, rating: 'WEAK', effect: '25% boss HP + heavy counterattack' };
   });
 }
 
@@ -201,17 +201,22 @@ export function classifySpaceComplexity(samples: SpaceSample[]): ComplexityClass
   return COMPLEXITY_RANK[heapCls] >= COMPLEXITY_RANK[stackCls] ? heapCls : stackCls;
 }
 
+export interface CombatOptions {
+  damageOnFailedRun?: boolean;
+}
+
 export function resolveCombat(
   outcome: ExecutionOutcome,
   problem: Problem,
   monster: Monster,
-  currentStreak: number
+  options: CombatOptions = {}
 ): CombatResolution {
   const optimal = problem.optimalComplexity;
   const optimalSpace = problem.optimalSpaceComplexity;
+  const takeFailDamage = options.damageOnFailedRun ?? true;
 
   if (outcome.compileError) {
-    const dmg = Math.round(monster.attackPower * 0.8);
+    const dmg = takeFailDamage ? Math.round(monster.attackPower * 0.8) : 0;
     return {
       rating: 'MISS',
       playerDamageDealt: 0,
@@ -221,12 +226,14 @@ export function resolveCombat(
       optimalSpaceComplexity: optimalSpace,
       spaceMastery: false,
       summary: 'Spell Backfired (Syntax or Runtime Error)',
-      detail: `${monster.name} exploits the crash and strikes for ${dmg} HP.`,
+      detail: takeFailDamage
+        ? `${monster.name} exploits the crash and strikes for ${dmg} HP.`
+        : 'Failed-run damage is off. Fix the error and attack again (0 HP lost).',
     };
   }
 
   if (outcome.timedOut && !outcome.allPassed) {
-    const dmg = Math.round(monster.attackPower * 1.15);
+    const dmg = takeFailDamage ? Math.round(monster.attackPower * 1.15) : 0;
     return {
       rating: 'MISS',
       playerDamageDealt: 0,
@@ -236,14 +243,16 @@ export function resolveCombat(
       optimalSpaceComplexity: optimalSpace,
       spaceMastery: false,
       summary: 'Time Limit Exceeded',
-      detail: `${monster.name} lands a ${dmg} HP strike while your loop stalls.`,
+      detail: takeFailDamage
+        ? `${monster.name} lands a ${dmg} HP strike while your loop stalls.`
+        : 'Failed-run damage is off. Tighten the loop and attack again (0 HP lost).',
     };
   }
 
   if (!outcome.allPassed) {
     const passed = outcome.testResults.filter((t) => t.passed).length;
     const total = outcome.testResults.length;
-    const dmg = Math.round(monster.attackPower * 0.85);
+    const dmg = takeFailDamage ? Math.round(monster.attackPower * 0.85) : 0;
     return {
       rating: 'MISS',
       playerDamageDealt: 0,
@@ -253,7 +262,9 @@ export function resolveCombat(
       optimalSpaceComplexity: optimalSpace,
       spaceMastery: false,
       summary: `Attack Missed (${passed}/${total} tests passed)`,
-      detail: `${monster.name} dodges the flawed logic and counters for ${dmg} HP.`,
+      detail: takeFailDamage
+        ? `${monster.name} dodges the flawed logic and counters for ${dmg} HP.`
+        : 'Failed-run damage is off. Review failing test cases and retry (0 HP lost).',
     };
   }
 
@@ -272,11 +283,10 @@ export function resolveCombat(
   const gap = Math.max(0, COMPLEXITY_RANK[detected] - COMPLEXITY_RANK[optimal]);
 
   if (gap === 0) {
-    const streakBonus = Math.min(20, currentStreak * 5);
-    const dmg = monster.maxHp + streakBonus;
+    const dmg = monster.maxHp;
     const heal = spaceMastery ? 15 : 10;
     return {
-      rating: 'CRITICAL',
+      rating: 'OPTIMAL',
       playerDamageDealt: dmg,
       monsterDamageDealt: 0,
       playerHeal: heal,
@@ -286,15 +296,15 @@ export function resolveCombat(
       optimalSpaceComplexity: optimalSpace,
       spaceMastery,
       summary: spaceMastery
-        ? `PERFECT CRIT. Time ${detected}, Space ${detectedSpace}`
-        : `CRITICAL HIT. Optimal ${detected}`,
-      detail: `Dealt ${dmg} lethal damage and recovered +${heal} HP.${spaceNote}`,
+        ? `OPTIMAL HIT. Time ${detected}, Space ${detectedSpace}`
+        : `OPTIMAL HIT. Time ${detected}`,
+      detail: `Dealt ${dmg} damage and recovered +${heal} HP.${spaceNote}`,
     };
   }
 
   if (gap === 1) {
-    const dmg = Math.round(monster.maxHp * 0.6);
-    const counter = spaceShield(Math.round(monster.attackPower * 0.65));
+    const dmg = Math.round(monster.maxHp * 0.65);
+    const counter = spaceShield(Math.round(monster.attackPower * 0.6));
     return {
       rating: 'SOLID',
       playerDamageDealt: dmg,
@@ -306,12 +316,12 @@ export function resolveCombat(
       optimalSpaceComplexity: optimalSpace,
       spaceMastery,
       summary: `SOLID HIT (Time ${detected} vs optimal ${optimal})`,
-      detail: `Dealt ${dmg} damage. ${monster.name} counters for ${counter} HP.${spaceNote}`,
+      detail: `Dealt ${dmg} damage and took ${counter} HP counterattack.${spaceNote}`,
     };
   }
 
   if (gap === 2) {
-    const dmg = Math.round(monster.maxHp * 0.35);
+    const dmg = Math.round(monster.maxHp * 0.4);
     const counter = spaceShield(monster.attackPower);
     return {
       rating: 'GLANCING',
@@ -324,11 +334,11 @@ export function resolveCombat(
       optimalSpaceComplexity: optimalSpace,
       spaceMastery,
       summary: `GLANCING BLOW (Time ${detected} Brute Force)`,
-      detail: `Dealt ${dmg} damage. ${monster.name} counters for ${counter} HP.${spaceNote}`,
+      detail: `Dealt ${dmg} damage and took ${counter} HP counterattack.${spaceNote}`,
     };
   }
 
-  const dmg = Math.round(monster.maxHp * 0.2);
+  const dmg = Math.round(monster.maxHp * 0.25);
   const counter = spaceShield(Math.round(monster.attackPower * 1.25));
   return {
     rating: 'WEAK',
@@ -341,6 +351,6 @@ export function resolveCombat(
     optimalSpaceComplexity: optimalSpace,
     spaceMastery,
     summary: `WEAK STRIKE (Time ${detected})`,
-    detail: `Dealt ${dmg} damage. ${monster.name} punishes with ${counter} HP.${spaceNote}`,
+    detail: `Dealt ${dmg} damage and took ${counter} HP counterattack.${spaceNote}`,
   };
 }

@@ -7,15 +7,15 @@ import type { SaveRunPayload } from './validation.ts';
 export interface DataStructureMastery {
   dataStructure: DataStructureType;
   totalAttempts: number;
-  criticalHits: number;
-  critRate: number;
+  optimalHits: number;
+  optimalRate: number;
 }
 
 export interface ArenaStatsSummary {
   totalRuns: number;
   victories: number;
   totalMonstersDefeated: number;
-  totalCriticalHits: number;
+  totalOptimalHits: number;
   mastery: DataStructureMastery[];
   recentRuns: RunRow[];
 }
@@ -34,13 +34,13 @@ export async function saveCompletedRun(
       modeLabel: payload.modeLabel,
       outcome: payload.outcome,
       monstersDefeated: payload.monstersDefeated,
-      criticalHits: payload.criticalHits,
+      criticalHits: payload.optimalHits,
       hintsUsed: payload.hintsUsed,
       timeoutsTaken: payload.timeoutsTaken,
       hpLostToHints: payload.hpLostToHints,
       hpLostToTimers: payload.hpLostToTimers,
       remainingHp: payload.remainingHp,
-      bestStreak: payload.bestStreak,
+      bestStreak: 0,
       createdAt: now,
     })
     .returning({ id: runs.id });
@@ -71,9 +71,9 @@ export async function getArenaStats(db: ArenaDb): Promise<ArenaStatsSummary> {
   const allRuns = await db.select().from(runs).orderBy(desc(runs.createdAt)).limit(50);
   const allAttempts = await db.select().from(attempts);
 
-  const byDs = new Map<DataStructureType, { total: number; crits: number }>();
+  const byDs = new Map<DataStructureType, { total: number; optimal: number }>();
   for (const ds of ALL_DS) {
-    byDs.set(ds, { total: 0, crits: 0 });
+    byDs.set(ds, { total: 0, optimal: 0 });
   }
 
   for (const row of allAttempts) {
@@ -81,7 +81,7 @@ export async function getArenaStats(db: ArenaDb): Promise<ArenaStatsSummary> {
     const bucket = byDs.get(ds);
     if (!bucket) continue;
     bucket.total += 1;
-    if (row.rating === 'CRITICAL') bucket.crits += 1;
+    if (row.rating === 'OPTIMAL' || row.rating === 'CRITICAL') bucket.optimal += 1;
   }
 
   const mastery: DataStructureMastery[] = ALL_DS.map((ds) => {
@@ -89,8 +89,8 @@ export async function getArenaStats(db: ArenaDb): Promise<ArenaStatsSummary> {
     return {
       dataStructure: ds,
       totalAttempts: bucket.total,
-      criticalHits: bucket.crits,
-      critRate: bucket.total > 0 ? Math.round((bucket.crits / bucket.total) * 100) : 0,
+      optimalHits: bucket.optimal,
+      optimalRate: bucket.total > 0 ? Math.round((bucket.optimal / bucket.total) * 100) : 0,
     };
   });
 
@@ -98,7 +98,7 @@ export async function getArenaStats(db: ArenaDb): Promise<ArenaStatsSummary> {
     totalRuns: allRuns.length,
     victories: allRuns.filter((r) => r.outcome === 'victory').length,
     totalMonstersDefeated: allRuns.reduce((sum, r) => sum + r.monstersDefeated, 0),
-    totalCriticalHits: allRuns.reduce((sum, r) => sum + r.criticalHits, 0),
+    totalOptimalHits: allRuns.reduce((sum, r) => sum + r.criticalHits, 0),
     mastery,
     recentRuns: allRuns.slice(0, 8),
   };

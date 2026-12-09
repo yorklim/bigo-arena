@@ -65,7 +65,7 @@ describe('resolveCombat (complexity-scaled battle damage)', () => {
   const mimic = MONSTERS.find((m) => m.id === 'hash-mimic')!;
   const twoSum = PROBLEMS['two-sum'];
 
-  it('lands lethal CRITICAL hit with heal on optimal O(n)', () => {
+  it('lands OPTIMAL hit equal to boss maxHp with heal on optimal O(n)', () => {
     const outcome: ExecutionOutcome = {
       allPassed: true,
       testResults: [],
@@ -73,14 +73,14 @@ describe('resolveCombat (complexity-scaled battle damage)', () => {
       detectedComplexity: 'O(n)',
       stdout: [],
     };
-    const res = resolveCombat(outcome, twoSum, mimic, 2);
-    assert.equal(res.rating, 'CRITICAL');
-    assert.ok(res.playerDamageDealt >= mimic.maxHp);
+    const res = resolveCombat(outcome, twoSum, mimic);
+    assert.equal(res.rating, 'OPTIMAL');
+    assert.equal(res.playerDamageDealt, mimic.maxHp);
     assert.equal(res.monsterDamageDealt, 0);
     assert.equal(res.playerHeal, 10);
   });
 
-  it('deals partial SOLID damage and triggers counterattack on O(n log n)', () => {
+  it('deals partial SOLID damage and takes counterattack on O(n log n)', () => {
     const outcome: ExecutionOutcome = {
       allPassed: true,
       testResults: [],
@@ -88,9 +88,9 @@ describe('resolveCombat (complexity-scaled battle damage)', () => {
       detectedComplexity: 'O(n log n)',
       stdout: [],
     };
-    const res = resolveCombat(outcome, twoSum, mimic, 0);
+    const res = resolveCombat(outcome, twoSum, mimic);
     assert.equal(res.rating, 'SOLID');
-    assert.equal(res.playerDamageDealt, Math.round(mimic.maxHp * 0.6));
+    assert.equal(res.playerDamageDealt, Math.round(mimic.maxHp * 0.65));
     assert.ok(res.monsterDamageDealt > 0);
   });
 
@@ -102,23 +102,43 @@ describe('resolveCombat (complexity-scaled battle damage)', () => {
       detectedComplexity: 'O(n^2)',
       stdout: [],
     };
-    const res = resolveCombat(outcome, twoSum, mimic, 0);
+    const res = resolveCombat(outcome, twoSum, mimic);
     assert.equal(res.rating, 'GLANCING');
-    assert.equal(res.playerDamageDealt, Math.round(mimic.maxHp * 0.35));
+    assert.equal(res.playerDamageDealt, Math.round(mimic.maxHp * 0.4));
     assert.equal(res.monsterDamageDealt, mimic.attackPower);
   });
 
-  it('deals zero damage and counters when tests fail', () => {
+  it('deals zero damage and counters on failed tests when damageOnFailedRun is true', () => {
     const outcome: ExecutionOutcome = {
       allPassed: false,
       testResults: [{ name: 'Basic pair', passed: false, expected: [0, 1], actual: [0, 0] }],
       opSamples: [],
       stdout: [],
     };
-    const res = resolveCombat(outcome, twoSum, mimic, 0);
+    const res = resolveCombat(outcome, twoSum, mimic, { damageOnFailedRun: true });
     assert.equal(res.rating, 'MISS');
     assert.equal(res.playerDamageDealt, 0);
     assert.ok(res.monsterDamageDealt > 0);
+  });
+
+  it('deals zero damage to the player on failed runs when damageOnFailedRun is false', () => {
+    const failedTests: ExecutionOutcome = {
+      allPassed: false,
+      testResults: [{ name: 'Basic pair', passed: false, expected: [0, 1], actual: [0, 0] }],
+      opSamples: [],
+      stdout: [],
+    };
+    const syntaxCrash: ExecutionOutcome = {
+      allPassed: false,
+      testResults: [],
+      compileError: 'SyntaxError: invalid syntax',
+      opSamples: [],
+      stdout: [],
+    };
+    const resFail = resolveCombat(failedTests, twoSum, mimic, { damageOnFailedRun: false });
+    const resCrash = resolveCombat(syntaxCrash, twoSum, mimic, { damageOnFailedRun: false });
+    assert.equal(resFail.monsterDamageDealt, 0);
+    assert.equal(resCrash.monsterDamageDealt, 0);
   });
 
   it('derives spoiler-free damage tiers starting from optimal complexity', () => {
@@ -126,7 +146,7 @@ describe('resolveCombat (complexity-scaled battle damage)', () => {
     assert.deepEqual(
       tiers.map((t) => [t.complexity, t.rating]),
       [
-        ['O(n)', 'CRITICAL'],
+        ['O(n)', 'OPTIMAL'],
         ['O(n log n)', 'SOLID'],
         ['O(n^2)', 'GLANCING'],
         ['O(2^n)', 'WEAK'],
@@ -168,8 +188,7 @@ describe('resolveCombat (complexity-scaled battle damage)', () => {
         stdout: [],
       },
       robber,
-      dragon,
-      0
+      dragon
     );
     assert.equal(optimalBoth.spaceMastery, true);
     assert.equal(optimalBoth.playerHeal, 15);
@@ -184,8 +203,7 @@ describe('resolveCombat (complexity-scaled battle damage)', () => {
         stdout: [],
       },
       robber,
-      dragon,
-      0
+      dragon
     );
     assert.equal(suboptimalSpace.spaceMastery, false);
     assert.equal(suboptimalSpace.playerHeal, 10);

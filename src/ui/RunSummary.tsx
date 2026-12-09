@@ -34,13 +34,12 @@ export function RunSummary({
         modeLabel: run.modeLabel,
         outcome,
         monstersDefeated: run.monstersDefeated,
-        criticalHits: run.criticalHits,
+        optimalHits: run.optimalHits,
         hintsUsed: run.hintsUsed,
         timeoutsTaken: run.timeoutsTaken,
         hpLostToHints: run.hpLostToHints,
         hpLostToTimers: run.hpLostToTimers,
         remainingHp: run.playerHp,
-        bestStreak: run.bestStreak,
         attempts: run.attempts,
       }),
     })
@@ -87,9 +86,9 @@ export function RunSummary({
             </div>
           </div>
           <div className="rounded-xl bg-slate-950/80 border border-slate-800 p-3.5">
-            <div className="text-xs text-slate-400">Optimal Crits</div>
+            <div className="text-xs text-slate-400">Optimal Hits</div>
             <div className="text-2xl font-mono font-bold text-emerald-300 mt-0.5">
-              {run.criticalHits}
+              {run.optimalHits}
             </div>
           </div>
           <div className="rounded-xl bg-slate-950/80 border border-slate-800 p-3.5">

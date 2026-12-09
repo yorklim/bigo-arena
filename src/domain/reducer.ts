@@ -65,10 +65,9 @@ export function reduceGame(state: GameState, event: GameEvent): GameState {
       roundIndex: 0,
       playerHp: PLAYER_MAX_HP,
       playerMaxHp: PLAYER_MAX_HP,
-      streak: 0,
-      bestStreak: 0,
+      damageOnFailedRun: event.damageOnFailedRun ?? true,
       monstersDefeated: 0,
-      criticalHits: 0,
+      optimalHits: 0,
       hintsUsed: 0,
       timeoutsTaken: 0,
       hpLostToHints: 0,
@@ -99,6 +98,14 @@ export function reduceGame(state: GameState, event: GameEvent): GameState {
       };
     }
 
+    case 'TOGGLE_FAIL_DAMAGE': {
+      return {
+        phase: 'fighting',
+        run: { ...run, damageOnFailedRun: !run.damageOnFailedRun },
+        encounter,
+      };
+    }
+
     case 'TICK_SECOND': {
       if (encounter.paused || encounter.status !== 'idle') {
         return state;
@@ -116,7 +123,6 @@ export function reduceGame(state: GameState, event: GameEvent): GameState {
       const nextRun: RunState = {
         ...run,
         playerHp: nextHp,
-        streak: 0,
         timeoutsTaken: run.timeoutsTaken + 1,
         hpLostToTimers: run.hpLostToTimers + dmg,
       };
@@ -183,12 +189,24 @@ export function reduceGame(state: GameState, event: GameEvent): GameState {
 
     case 'ATTACK_RESOLVED': {
       if (encounter.status !== 'running') return state;
-      const resolution = resolveCombat(
-        event.outcome,
-        encounter.problem,
-        encounter.monster,
-        run.streak
-      );
+      const rawResolution = resolveCombat(event.outcome, encounter.problem, encounter.monster, {
+        damageOnFailedRun: run.damageOnFailedRun,
+      });
+
+      const nextMonsterHp = Math.max(0, encounter.monsterHp - rawResolution.playerDamageDealt);
+      const monsterDown = nextMonsterHp <= 0;
+      const actualCounter = monsterDown ? 0 : rawResolution.monsterDamageDealt;
+      const resolution =
+        monsterDown && rawResolution.monsterDamageDealt > 0
+          ? {
+              ...rawResolution,
+              monsterDamageDealt: 0,
+              detail: rawResolution.detail.replace(
+                /Dealt (\d+) damage and took \d+ HP counterattack\./,
+                'Dealt $1 lethal damage.'
+              ),
+            }
+          : rawResolution;
 
       const attempt: AttemptRecord = {
         monsterId: encounter.monster.id,
@@ -200,24 +218,18 @@ export function reduceGame(state: GameState, event: GameEvent): GameState {
         detectedSpaceComplexity: resolution.detectedSpaceComplexity ?? null,
         optimalSpaceComplexity: resolution.optimalSpaceComplexity,
         damageDealt: resolution.playerDamageDealt,
-        damageTaken: resolution.monsterDamageDealt,
+        damageTaken: actualCounter,
       };
 
-      const nextMonsterHp = Math.max(0, encounter.monsterHp - resolution.playerDamageDealt);
-      const monsterDown = nextMonsterHp <= 0;
-      const incoming = monsterDown ? 0 : resolution.monsterDamageDealt;
       const nextPlayerHp = Math.max(
         0,
-        Math.min(run.playerMaxHp, run.playerHp + resolution.playerHeal - incoming)
+        Math.min(run.playerMaxHp, run.playerHp + resolution.playerHeal - actualCounter)
       );
-      const nextStreak = resolution.rating === 'CRITICAL' ? run.streak + 1 : 0;
 
       const nextRun: RunState = {
         ...run,
         playerHp: nextPlayerHp,
-        streak: nextStreak,
-        bestStreak: Math.max(run.bestStreak, nextStreak),
-        criticalHits: run.criticalHits + (resolution.rating === 'CRITICAL' ? 1 : 0),
+        optimalHits: run.optimalHits + (resolution.rating === 'OPTIMAL' ? 1 : 0),
         attempts: [...run.attempts, attempt],
       };
 
@@ -225,10 +237,17 @@ export function reduceGame(state: GameState, event: GameEvent): GameState {
         return { phase: 'finished', outcome: 'defeat', run: nextRun };
       }
 
+      const logKind: BattleLogEntry['kind'] =
+        resolution.playerDamageDealt > 0
+          ? 'player-hit'
+          : actualCounter > 0
+            ? 'monster-hit'
+            : 'system';
+
       let nextLog = appendLog(
         encounter.log,
         encounter.turn,
-        resolution.playerDamageDealt > 0 ? 'player-hit' : 'monster-hit',
+        logKind,
         resolution.summary,
         resolution.detail
       );

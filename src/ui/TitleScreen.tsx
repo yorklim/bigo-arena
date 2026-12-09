@@ -1,6 +1,6 @@
 'use client';
 
-import { BarChart3, Dices, Flame, ShieldAlert, Swords, Timer } from 'lucide-react';
+import { BarChart3, Dices, Flame, Shield, ShieldAlert, Swords, Timer } from 'lucide-react';
 import type { ArenaStatsSummary } from '@/db/repository';
 import { DATA_STRUCTURE_META, MONSTERS } from '@/domain/monsters';
 import { PROBLEMS } from '@/domain/problems';
@@ -9,6 +9,8 @@ import { MonsterSprite } from './MonsterSprite';
 
 interface TitleScreenProps {
   stats: ArenaStatsSummary | null;
+  damageOnFailedRun: boolean;
+  onToggleDamageOnFailedRun: () => void;
   onStartRandomGauntlet: () => void;
   onStartDataStructureHunt: (ds: DataStructureType) => void;
   onStartDuel: (monster: Monster) => void;
@@ -18,6 +20,8 @@ const DS_ORDER: DataStructureType[] = ['array', 'hashmap', 'stack', 'tree', 'dp'
 
 export function TitleScreen({
   stats,
+  damageOnFailedRun,
+  onToggleDamageOnFailedRun,
   onStartRandomGauntlet,
   onStartDataStructureHunt,
   onStartDuel,
@@ -49,7 +53,7 @@ export function TitleScreen({
                 Wins <strong className="text-emerald-300">{stats.victories}</strong>
               </span>
               <span className="text-slate-400">
-                Crits <strong className="text-amber-300">{stats.totalCriticalHits}</strong>
+                Optimal <strong className="text-amber-300">{stats.totalOptimalHits}</strong>
               </span>
             </div>
           )}
@@ -71,13 +75,30 @@ export function TitleScreen({
                 and letting the round timer hit zero triggers a monster strike.
               </p>
 
-              <button
-                onClick={onStartRandomGauntlet}
-                className="inline-flex items-center gap-2.5 px-5 py-3 rounded-xl bg-gradient-to-r from-amber-400 to-orange-400 text-slate-950 font-bold text-sm hover:brightness-110 active:scale-[0.98] transition shadow-lg shadow-amber-500/20 cursor-pointer"
-              >
-                <Dices className="w-4 h-4" />
-                Start Random 4-Boss Gauntlet
-              </button>
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  onClick={onStartRandomGauntlet}
+                  className="inline-flex items-center gap-2.5 px-5 py-3 rounded-xl bg-gradient-to-r from-amber-400 to-orange-400 text-slate-950 font-bold text-sm hover:brightness-110 active:scale-[0.98] transition shadow-lg shadow-amber-500/20 cursor-pointer"
+                >
+                  <Dices className="w-4 h-4" />
+                  Start Random 4-Boss Gauntlet
+                </button>
+
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={damageOnFailedRun}
+                  onClick={onToggleDamageOnFailedRun}
+                  className={`inline-flex items-center gap-2.5 px-4 py-3 rounded-xl border text-xs font-mono font-semibold transition cursor-pointer ${
+                    damageOnFailedRun
+                      ? 'bg-rose-500/10 border-rose-500/35 text-rose-200 hover:bg-rose-500/15'
+                      : 'bg-emerald-500/10 border-emerald-500/35 text-emerald-200 hover:bg-emerald-500/15'
+                  }`}
+                >
+                  <Shield className="w-4 h-4 shrink-0" />
+                  <span>Failed-Run Damage: {damageOnFailedRun ? 'ON' : 'OFF'}</span>
+                </button>
+              </div>
             </div>
 
             <div className="space-y-2.5">
@@ -85,8 +106,8 @@ export function TitleScreen({
                 <Flame className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                 <div className="text-xs text-slate-300">
                   <strong className="text-slate-100 block">Time Complexity = Damage</strong>
-                  Optimal Big-O lands a lethal Critical Hit (+10 HP). Slower tiers deal partial
-                  damage and provoke counterattacks.
+                  Optimal Big-O deals 100% damage and heals +10 HP. Non-optimal solutions deal
+                  partial damage and take a boss counterattack.
                 </div>
               </div>
               <div className="rounded-xl bg-slate-950/80 border border-slate-800 p-3.5 flex gap-3">
@@ -132,7 +153,7 @@ export function TitleScreen({
                       {meta.shortLabel}
                     </span>
                     <span className="text-xs font-mono text-slate-400">
-                      {m && m.totalAttempts > 0 ? `${m.critRate}% crit` : 'Untested'}
+                      {m && m.totalAttempts > 0 ? `${m.optimalRate}% optimal` : 'Untested'}
                     </span>
                   </div>
                   <div className="font-semibold text-sm text-slate-100 mb-1">{meta.label}</div>
