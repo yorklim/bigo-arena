@@ -185,4 +185,68 @@ test.describe('Big-O Arena UI & E2E flows', () => {
     await expect(page.getByText('Run recorded to SQLite database')).toBeVisible();
     expect(errors).toEqual([]);
   });
+
+  test('toggles SFX switch and renders complexity-scaled VFX, combat popups, and HP drain trails', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    await page.goto('/');
+    await page.getByRole('button', { name: /Hash Mimic/i }).click();
+
+    const sfxToggle = page.getByRole('switch', { name: /SFX: ON/i });
+    await expect(sfxToggle).toHaveAttribute('aria-checked', 'true');
+    await sfxToggle.click();
+    await expect(page.getByRole('switch', { name: /SFX: OFF/i })).toHaveAttribute(
+      'aria-checked',
+      'false'
+    );
+
+    await expect(page.getByTestId('hp-trail')).toHaveCount(2);
+
+    await replaceEditorCode(
+      page,
+      [
+        'def two_sum(nums, target):',
+        '    for i in range(len(nums)):',
+        '        for j in range(i + 1, len(nums)):',
+        '            if nums[i] + nums[j] == target:',
+        '                return [i, j]',
+        '    return []',
+      ].join('\n')
+    );
+
+    await page.getByRole('button', { name: /Run & Attack/i }).click();
+    const bruteOverlay = page.getByTestId('vfx-overlay');
+    await expect(bruteOverlay).toBeVisible();
+    await expect(bruteOverlay).toHaveAttribute('data-vfx-style', 'brute_sparks');
+    await expect(bruteOverlay).toHaveAttribute('data-counter-style', 'hash_burst');
+    await expect(page.getByTestId('vfx-boss-popup')).toContainText('-40');
+    await expect(page.getByTestId('vfx-player-popup')).toContainText('-14');
+    await expect(page.getByTestId('hp-trail')).toHaveCount(2);
+
+    await page.getByRole('button', { name: /Exit Battle/i }).click();
+    await page.getByRole('button', { name: /Exit to Menu/i }).click();
+    await page.getByRole('button', { name: /Memoization Dragon/i }).click();
+
+    await replaceEditorCode(
+      page,
+      [
+        'def rob(nums):',
+        '    prev2, prev1 = 0, 0',
+        '    for x in nums:',
+        '        prev2, prev1 = prev1, max(prev1, prev2 + x)',
+        '    return prev1',
+      ].join('\n')
+    );
+
+    await page.getByRole('button', { name: /Run & Attack/i }).click();
+    const optimalOverlay = page.getByTestId('vfx-overlay');
+    await expect(optimalOverlay).toBeVisible();
+    await expect(optimalOverlay).toHaveAttribute('data-vfx-style', 'optimal_beam');
+    await expect(page.getByTestId('vfx-boss-popup')).toContainText('-125');
+    await expect(page.getByTestId('vfx-player-popup')).toContainText('+15 HP');
+    expect(errors).toEqual([]);
+  });
 });

@@ -26,16 +26,21 @@ import {
   RotateCcw,
   Shield,
   Swords,
+  Volume2,
+  VolumeX,
   X,
   XCircle,
 } from 'lucide-react';
 import { getDamageTiers } from '@/domain/complexity';
 import { DATA_STRUCTURE_META } from '@/domain/monsters';
 import type { EncounterState, GameEvent, RunState } from '@/domain/types';
+import { buildCombatVfxEvent, type CombatVfxEvent, type StageShake } from '@/domain/vfx';
 import { pythonRunner } from '@/runner/pythonRunner';
-import { HealthBar } from './HealthBar';
+import { BattleStageVfx } from './BattleStageVfx';
+import { HpBar } from './HpBar';
 import { MonsterSprite, PlayerSprite } from './MonsterSprite';
 import { OpsCurveChart } from './OpsCurveChart';
+import { playCombatSfx } from './sfx';
 import { SolutionRevealPanel } from './SolutionRevealPanel';
 
 interface BattleArenaProps {
@@ -63,20 +68,45 @@ export function BattleArena({ run, encounter, dispatch }: BattleArenaProps) {
   const [runStatus, setRunStatus] = useState('');
   const [playerAnim, setPlayerAnim] = useState<'idle' | 'hit' | 'attack'>('idle');
   const [monsterAnim, setMonsterAnim] = useState<'idle' | 'hit' | 'attack' | 'defeated'>('idle');
+  const [sfxEnabled, setSfxEnabled] = useState(true);
+  const [activeVfx, setActiveVfx] = useState<CombatVfxEvent | null>(null);
+  const [stageShake, setStageShake] = useState<StageShake>('none');
   const [exitModalOpen, setExitModalOpen] = useState(false);
   const [showExitSolution, setShowExitSolution] = useState(false);
   const [showTimeoutSolution, setShowTimeoutSolution] = useState(false);
   const pausedBeforeExitRef = useRef(false);
+  const sfxEnabledRef = useRef(sfxEnabled);
+  sfxEnabledRef.current = sfxEnabled;
+  const vfxCounterRef = useRef(0);
+  const lastHandledLogIdRef = useRef<string | undefined>(undefined);
+  const vfxTimerRef = useRef<number | null>(null);
+  const shakeTimerRef = useRef<number | null>(null);
+
+  const clearVfxTimers = useCallback(() => {
+    if (vfxTimerRef.current !== null) {
+      window.clearTimeout(vfxTimerRef.current);
+      vfxTimerRef.current = null;
+    }
+    if (shakeTimerRef.current !== null) {
+      window.clearTimeout(shakeTimerRef.current);
+      shakeTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => clearVfxTimers, [clearVfxTimers]);
 
   useEffect(() => {
     setCode(problem.starterPython);
     setActiveTab('problem');
     setPlayerAnim('idle');
     setMonsterAnim('idle');
+    clearVfxTimers();
+    setActiveVfx(null);
+    setStageShake('none');
     setExitModalOpen(false);
     setShowExitSolution(false);
     setShowTimeoutSolution(false);
-  }, [monster.id, problem.starterPython, run.roundIndex]);
+  }, [monster.id, problem.starterPython, run.roundIndex, clearVfxTimers]);
 
   useEffect(() => {
     if (encounter.lastTimeoutTurn === null) {
@@ -111,27 +141,93 @@ export function BattleArena({ run, encounter, dispatch }: BattleArenaProps) {
 
   const latestLogId = encounter.log[0]?.id;
   const latestLogKind = encounter.log[0]?.kind;
+  const lastResolution = encounter.lastResolution;
   useEffect(() => {
+    if (!latestLogId || latestLogId === lastHandledLogIdRef.current) return;
+    lastHandledLogIdRef.current = latestLogId;
     if (!latestLogKind || latestLogKind === 'system') return;
-    if (latestLogKind === 'timeout' || latestLogKind === 'monster-hit') {
+
+    let vfxEvent: CombatVfxEvent | null = null;
+
+    if (latestLogKind === 'timeout') {
       setMonsterAnim('attack');
       setPlayerAnim('hit');
+      vfxEvent = buildCombatVfxEvent({
+        id: ++vfxCounterRef.current,
+        kind: 'timeout',
+        monster,
+        playerDamage: monster.attackPower,
+      });
+    } else if (latestLogKind === 'monster-hit') {
+      setMonsterAnim('attack');
+      setPlayerAnim('hit');
+      if (lastResolution) {
+        vfxEvent = buildCombatVfxEvent({
+          id: ++vfxCounterRef.current,
+          kind: 'combat',
+          resolution: lastResolution,
+          monster,
+          monsterDefeated: isMonsterDown,
+        });
+      }
     } else if (latestLogKind === 'hint') {
       setPlayerAnim('hit');
     } else if (latestLogKind === 'player-hit') {
       setPlayerAnim('attack');
       setMonsterAnim('hit');
+      if (lastResolution) {
+        vfxEvent = buildCombatVfxEvent({
+          id: ++vfxCounterRef.current,
+          kind: 'combat',
+          resolution: lastResolution,
+          monster,
+          monsterDefeated: isMonsterDown,
+        });
+      }
     } else if (latestLogKind === 'victory') {
       setPlayerAnim('attack');
       setMonsterAnim('defeated');
-      return;
+      if (lastResolution) {
+        vfxEvent = buildCombatVfxEvent({
+          id: ++vfxCounterRef.current,
+          kind: 'combat',
+          resolution: lastResolution,
+          monster,
+          monsterDefeated: true,
+        });
+      }
     }
+
+    if (vfxEvent) {
+      clearVfxTimers();
+      setActiveVfx(vfxEvent);
+      setStageShake(vfxEvent.shake);
+      const sfxToPlay =
+        vfxEvent.isVictory && vfxEvent.attackStyle !== 'optimal_beam'
+          ? 'victory'
+          : vfxEvent.sfxKind;
+      playCombatSfx(sfxToPlay, sfxEnabledRef.current);
+
+      if (vfxEvent.shake !== 'none') {
+        shakeTimerRef.current = window.setTimeout(() => {
+          setStageShake('none');
+          shakeTimerRef.current = null;
+        }, 520);
+      }
+
+      const eventId = vfxEvent.id;
+      vfxTimerRef.current = window.setTimeout(() => {
+        setActiveVfx((current) => (current?.id === eventId ? null : current));
+        vfxTimerRef.current = null;
+      }, 1750);
+    }
+
     const t = window.setTimeout(() => {
       setPlayerAnim('idle');
       setMonsterAnim(isMonsterDown ? 'defeated' : 'idle');
     }, 450);
     return () => window.clearTimeout(t);
-  }, [latestLogId, latestLogKind, isMonsterDown]);
+  }, [latestLogId, latestLogKind, isMonsterDown, lastResolution, monster, clearVfxTimers]);
 
   const handleAttack = useCallback(async () => {
     if (encounter.status !== 'idle' || exitModalOpen) return;
@@ -215,6 +311,21 @@ export function BattleArena({ run, encounter, dispatch }: BattleArenaProps) {
             <button
               type="button"
               role="switch"
+              aria-checked={sfxEnabled}
+              onClick={() => setSfxEnabled((prev) => !prev)}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-mono font-semibold transition cursor-pointer ${
+                sfxEnabled
+                  ? 'bg-sky-500/10 border-sky-500/35 text-sky-300 hover:bg-sky-500/20'
+                  : 'bg-slate-900 border-slate-700 text-slate-400 hover:bg-slate-800'
+              }`}
+              title="Toggle synthesized combat sound effects"
+            >
+              {sfxEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+              SFX: {sfxEnabled ? 'ON' : 'OFF'}
+            </button>
+            <button
+              type="button"
+              role="switch"
               aria-checked={run.damageOnFailedRun}
               onClick={() => dispatch({ type: 'TOGGLE_FAIL_DAMAGE' })}
               className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-mono font-semibold transition cursor-pointer ${
@@ -243,18 +354,27 @@ export function BattleArena({ run, encounter, dispatch }: BattleArenaProps) {
         </div>
       </header>
 
-      <section className="border-b border-slate-800 bg-slate-900/55">
-        <div className="max-w-7xl mx-auto px-4 py-4">
+      <section
+        className={`relative border-b border-slate-800 bg-slate-900/55 overflow-x-clip ${
+          stageShake === 'heavy'
+            ? 'animate-stage-shake-heavy'
+            : stageShake === 'light'
+              ? 'animate-stage-shake-light'
+              : ''
+        }`}
+      >
+        <div className="max-w-7xl mx-auto px-4 py-4 relative">
           <div className="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] gap-4 items-center">
             <div className="flex items-center gap-4 rounded-2xl border border-slate-800 bg-slate-950/75 p-3.5">
               <PlayerSprite animState={playerAnim} />
               <div className="flex-1 min-w-0">
-                <HealthBar
+                <HpBar
                   label="Algorithm Knight"
                   sublabel={`Turn ${encounter.turn} • Python`}
                   current={run.playerHp}
                   max={run.playerMaxHp}
                   color="emerald"
+                  resetKey="hero"
                 />
               </div>
             </div>
@@ -310,17 +430,20 @@ export function BattleArena({ run, encounter, dispatch }: BattleArenaProps) {
                     ATK {monster.attackPower}
                   </span>
                 </div>
-                <HealthBar
+                <HpBar
                   label={monster.name}
                   sublabel={monster.weaknessLabel}
                   current={encounter.monsterHp}
                   max={monster.maxHp}
                   color="rose"
                   align="right"
+                  resetKey={`${run.roundIndex}-${monster.id}`}
                 />
               </div>
             </div>
           </div>
+
+          {activeVfx && <BattleStageVfx key={activeVfx.id} event={activeVfx} />}
         </div>
       </section>
 
