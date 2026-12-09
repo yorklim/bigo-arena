@@ -2,19 +2,26 @@ import type { ArenaDb } from '../../db/client.ts';
 import { getArenaStats, saveCompletedRun } from '../../db/repository.ts';
 import { saveRunPayloadSchema } from '../../db/validation.ts';
 
-export async function handleGetStats(db: ArenaDb): Promise<Response> {
+export type DbProvider = ArenaDb | (() => Promise<ArenaDb>);
+
+async function resolveDb(dbOrGetter: DbProvider): Promise<ArenaDb> {
+  return typeof dbOrGetter === 'function' ? await dbOrGetter() : dbOrGetter;
+}
+
+export async function handleGetStats(dbOrGetter: DbProvider): Promise<Response> {
   try {
+    const db = await resolveDb(dbOrGetter);
     const stats = await getArenaStats(db);
     return Response.json(stats, { status: 200 });
-  } catch (err) {
-    return Response.json(
-      { error: err instanceof Error ? err.message : 'Failed to load stats' },
-      { status: 500 }
-    );
+  } catch {
+    return Response.json({ error: 'Failed to load stats.' }, { status: 500 });
   }
 }
 
-export async function handlePostRun(request: Request, db: ArenaDb): Promise<Response> {
+export async function handlePostRun(
+  request: Request,
+  dbOrGetter: DbProvider
+): Promise<Response> {
   let raw: unknown;
   try {
     raw = await request.json();
@@ -31,12 +38,10 @@ export async function handlePostRun(request: Request, db: ArenaDb): Promise<Resp
   }
 
   try {
+    const db = await resolveDb(dbOrGetter);
     const result = await saveCompletedRun(db, parsed.data);
     return Response.json(result, { status: 201 });
-  } catch (err) {
-    return Response.json(
-      { error: err instanceof Error ? err.message : 'Failed to save run' },
-      { status: 500 }
-    );
+  } catch {
+    return Response.json({ error: 'Failed to save run.' }, { status: 500 });
   }
 }
