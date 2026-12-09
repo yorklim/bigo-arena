@@ -117,4 +117,89 @@ test.describe('Big-O Arena UI & E2E flows', () => {
     await expect(page.getByText(/100% optimal/i).first()).toBeVisible();
     expect(errors).toEqual([]);
   });
+
+  test('opens Exit Battle dialog, previews optimal solution, resumes, and exits cleanly to Title Screen', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    await page.goto('/');
+    await page.getByRole('button', { name: /Hash Mimic/i }).click();
+
+    await page.getByRole('switch', { name: /Fail Dmg: ON/i }).click();
+    await expect(page.getByRole('switch', { name: /Fail Dmg: OFF/i })).toBeVisible();
+
+    await page.getByRole('button', { name: /Exit Battle/i }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText('Exit Battle?')).toBeVisible();
+    await expect(dialog.getByText('Hash Mimic')).toBeVisible();
+    await expect(dialog.getByText('100 / 100 HP remaining').first()).toBeVisible();
+    await expect(page.getByText('Paused', { exact: true })).toBeVisible();
+
+    await expect(dialog.getByRole('button', { name: /Continue Battle/i })).toBeFocused();
+    for (let i = 0; i < 6; i++) {
+      await page.keyboard.press('Tab');
+      const focusedInsideDialog = await page.evaluate(() => {
+        const dialogEl = document.querySelector('[role="dialog"]');
+        return Boolean(dialogEl && document.activeElement && dialogEl.contains(document.activeElement));
+      });
+      expect(focusedInsideDialog).toBe(true);
+    }
+
+    await dialog.getByRole('button', { name: /Preview Optimal Solution/i }).click();
+    await expect(dialog.getByText('def two_sum(nums: list[int], target: int) -> list[int]:')).toBeVisible();
+    await expect(dialog.getByText('Time O(n)')).toBeVisible();
+    await expect(dialog.getByText('Space O(n)')).toBeVisible();
+    await expect(dialog.getByText(/single pass with a hash map/i)).toBeVisible();
+    await expect(dialog.getByRole('button', { name: /^Copy$/i })).toBeVisible();
+
+    await dialog.getByRole('button', { name: /Continue Battle/i }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Exit Battle/i })).toBeFocused();
+    await expect(page.getByRole('button', { name: /Run & Attack/i })).toBeVisible();
+    await expect(page.getByText('Boss Strike In')).toBeVisible();
+
+    await page.getByRole('button', { name: /Exit Battle/i }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.getByRole('button', { name: /Exit to Menu/i }).click();
+
+    await expect(page.getByRole('heading', { name: /Big-O Arena/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Start Random 4-Boss Gauntlet/i })).toBeVisible();
+    const titleFailToggle = page.getByRole('switch', { name: /Failed-Run Damage: OFF/i });
+    await expect(titleFailToggle).toBeVisible();
+    await expect(titleFailToggle).toHaveAttribute('aria-checked', 'false');
+    expect(errors).toEqual([]);
+  });
+
+  test('displays Optimal Solution panel on Defeat screen for the defeating boss', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    await page.goto('/');
+    await page.getByRole('button', { name: /Memoization Dragon/i }).click();
+
+    await page.getByRole('button', { name: /Hints \(-HP\)/i }).click();
+    await page.getByRole('button', { name: /Unlock \(-10 HP\)/i }).click();
+    await page.getByRole('button', { name: /Unlock \(-20 HP\)/i }).click();
+    await page.getByRole('button', { name: /Unlock \(-35 HP\)/i }).click();
+    await expect(page.getByText('35 / 100 HP')).toBeVisible();
+
+    await page.getByRole('button', { name: /Run & Attack/i }).click();
+    await expect(page.getByText('15 / 100 HP')).toBeVisible();
+
+    await page.getByRole('button', { name: /Run & Attack/i }).click();
+    await expect(page.getByText('Defeated in the Arena')).toBeVisible();
+    await expect(page.getByText(/Optimal Solution vs Memoization Dragon/i)).toBeVisible();
+    await expect(page.getByText('def rob(nums: list[int]) -> int:')).toBeVisible();
+    await expect(page.getByText('Time O(n)')).toBeVisible();
+    await expect(page.getByText('Space O(1)')).toBeVisible();
+    await expect(page.getByText(/Rolling dynamic programming/i)).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Copy$/i })).toBeVisible();
+    await expect(page.getByText('Run recorded to SQLite database')).toBeVisible();
+    expect(errors).toEqual([]);
+  });
 });

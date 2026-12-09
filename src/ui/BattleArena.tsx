@@ -11,19 +11,22 @@ import { keymap } from '@codemirror/view';
 import {
   Activity,
   AlertTriangle,
-  ArrowLeft,
   ArrowRight,
   BookOpen,
   CheckCircle2,
   Clock,
+  Eye,
+  EyeOff,
   Heart,
   Lightbulb,
   Loader2,
+  LogOut,
   Pause,
   Play,
   RotateCcw,
   Shield,
   Swords,
+  X,
   XCircle,
 } from 'lucide-react';
 import { getDamageTiers } from '@/domain/complexity';
@@ -33,6 +36,7 @@ import { pythonRunner } from '@/runner/pythonRunner';
 import { HealthBar } from './HealthBar';
 import { MonsterSprite, PlayerSprite } from './MonsterSprite';
 import { OpsCurveChart } from './OpsCurveChart';
+import { SolutionRevealPanel } from './SolutionRevealPanel';
 
 interface BattleArenaProps {
   run: RunState;
@@ -59,21 +63,94 @@ export function BattleArena({ run, encounter, dispatch }: BattleArenaProps) {
   const [runStatus, setRunStatus] = useState('');
   const [playerAnim, setPlayerAnim] = useState<'idle' | 'hit' | 'attack'>('idle');
   const [monsterAnim, setMonsterAnim] = useState<'idle' | 'hit' | 'attack' | 'defeated'>('idle');
+  const [exitModalOpen, setExitModalOpen] = useState(false);
+  const [showExitSolution, setShowExitSolution] = useState(false);
+  const [showTimeoutSolution, setShowTimeoutSolution] = useState(false);
+  const pausedBeforeExitRef = useRef(false);
+  const wasExitModalOpenRef = useRef(false);
+  const arenaContentRef = useRef<HTMLDivElement>(null);
+  const exitBtnRef = useRef<HTMLButtonElement>(null);
+  const exitDialogRef = useRef<HTMLDivElement>(null);
+  const continueBtnRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     setCode(problem.starterPython);
     setActiveTab('problem');
     setPlayerAnim('idle');
     setMonsterAnim('idle');
+    setExitModalOpen(false);
+    setShowExitSolution(false);
+    setShowTimeoutSolution(false);
   }, [monster.id, problem.starterPython, run.roundIndex]);
 
   useEffect(() => {
-    if (encounter.paused || encounter.status !== 'idle') return;
+    if (encounter.lastTimeoutTurn === null) {
+      setShowTimeoutSolution(false);
+    }
+  }, [encounter.lastTimeoutTurn]);
+
+  useEffect(() => {
+    const bgEl = arenaContentRef.current;
+    if (bgEl) {
+      bgEl.inert = exitModalOpen;
+    }
+    if (exitModalOpen) {
+      continueBtnRef.current?.focus();
+    } else if (wasExitModalOpenRef.current) {
+      exitBtnRef.current?.focus();
+    }
+    wasExitModalOpenRef.current = exitModalOpen;
+  }, [exitModalOpen]);
+
+  const openExitModal = useCallback(() => {
+    if (exitModalOpen) return;
+    pausedBeforeExitRef.current = encounter.paused;
+    setShowExitSolution(false);
+    setExitModalOpen(true);
+    if (!encounter.paused && encounter.status !== 'monster_down') {
+      dispatch({ type: 'SET_PAUSED', paused: true });
+    }
+  }, [exitModalOpen, encounter.paused, encounter.status, dispatch]);
+
+  const closeExitModal = useCallback(() => {
+    setExitModalOpen(false);
+    setShowExitSolution(false);
+    if (!pausedBeforeExitRef.current && encounter.status !== 'monster_down') {
+      dispatch({ type: 'SET_PAUSED', paused: false });
+    }
+  }, [encounter.status, dispatch]);
+
+  const handleExitDialogKeyDown = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'Tab') return;
+    const dialogEl = exitDialogRef.current;
+    if (!dialogEl) return;
+    const focusables = Array.from(
+      dialogEl.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      )
+    );
+    if (focusables.length === 0) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    const active = document.activeElement as HTMLElement | null;
+    if (e.shiftKey) {
+      if (!active || active === first || !dialogEl.contains(active)) {
+        e.preventDefault();
+        last.focus();
+      }
+    } else if (!active || active === last || !dialogEl.contains(active)) {
+      e.preventDefault();
+      first.focus();
+    }
+  }, []);
+
+  useEffect(() => {
+    if (encounter.paused || exitModalOpen || encounter.status !== 'idle') return;
     const id = window.setInterval(() => {
       dispatch({ type: 'TICK_SECOND' });
     }, 1000);
     return () => window.clearInterval(id);
-  }, [encounter.paused, encounter.status, dispatch]);
+  }, [encounter.paused, exitModalOpen, encounter.status, dispatch]);
 
   const latestLogId = encounter.log[0]?.id;
   const latestLogKind = encounter.log[0]?.kind;
@@ -100,7 +177,7 @@ export function BattleArena({ run, encounter, dispatch }: BattleArenaProps) {
   }, [latestLogId, latestLogKind, isMonsterDown]);
 
   const handleAttack = useCallback(async () => {
-    if (encounter.status !== 'idle') return;
+    if (encounter.status !== 'idle' || exitModalOpen) return;
     dispatch({ type: 'ATTACK_STARTED' });
     setActiveTab('combat');
     setRunStatus('Running Python tests...');
@@ -108,21 +185,26 @@ export function BattleArena({ run, encounter, dispatch }: BattleArenaProps) {
     const outcome = await pythonRunner.run(code, problem, setRunStatus);
     setRunStatus('');
     dispatch({ type: 'ATTACK_RESOLVED', outcome });
-  }, [encounter.status, code, problem, dispatch]);
+  }, [encounter.status, exitModalOpen, code, problem, dispatch]);
 
   const handleAttackRef = useRef(handleAttack);
   handleAttackRef.current = handleAttack;
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      if (e.key === 'Escape' && exitModalOpen) {
+        e.preventDefault();
+        closeExitModal();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !exitModalOpen) {
         e.preventDefault();
         void handleAttackRef.current();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [exitModalOpen, closeExitModal]);
 
   const extensions = useMemo(
     () => [
@@ -153,15 +235,18 @@ export function BattleArena({ run, encounter, dispatch }: BattleArenaProps) {
 
   return (
     <div className="min-h-screen arena-grid-bg text-slate-100 flex flex-col">
+      <div ref={arenaContentRef} className="flex-1 flex flex-col">
       <header className="border-b border-slate-800 bg-slate-950/85 backdrop-blur-md sticky top-0 z-30">
         <div className="max-w-7xl mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <button
-              onClick={() => dispatch({ type: 'RETURN_TO_TITLE' })}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 hover:text-slate-100 px-2.5 py-1.5 rounded-lg border border-slate-800 hover:border-slate-700 transition cursor-pointer"
+              ref={exitBtnRef}
+              type="button"
+              onClick={openExitModal}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-rose-200 hover:text-white bg-rose-500/15 hover:bg-rose-500/25 px-3 py-1.5 rounded-lg border border-rose-500/40 transition cursor-pointer"
             >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              Retreat
+              <LogOut className="w-3.5 h-3.5" />
+              Exit Battle
             </button>
             <span className="text-xs font-mono font-semibold px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-amber-300">
               {run.modeLabel}
@@ -283,6 +368,46 @@ export function BattleArena({ run, encounter, dispatch }: BattleArenaProps) {
           </div>
         </div>
       </section>
+
+      {encounter.lastTimeoutTurn !== null && !isMonsterDown && (
+        <div className="max-w-7xl w-full mx-auto px-4 pt-4">
+          <div className="rounded-2xl border border-rose-500/40 bg-rose-950/35 p-3.5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 text-xs sm:text-sm text-rose-100">
+                <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+                <span>
+                  Turn {encounter.lastTimeoutTurn} timer expired. {monster.name} struck for -
+                  {monster.attackPower} HP. Study the optimal pattern or strike back.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowTimeoutSolution((prev) => !prev)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-200 text-xs font-semibold transition cursor-pointer"
+              >
+                {showTimeoutSolution ? (
+                  <>
+                    <EyeOff className="w-3.5 h-3.5" />
+                    Hide Optimal Solution
+                  </>
+                ) : (
+                  <>
+                    <Eye className="w-3.5 h-3.5" />
+                    Reveal Optimal Solution
+                  </>
+                )}
+              </button>
+            </div>
+            {showTimeoutSolution && (
+              <SolutionRevealPanel
+                monsterName={monster.name}
+                problem={problem}
+                solution={monster.referenceSolution}
+              />
+            )}
+          </div>
+        </div>
+      )}
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 py-4 grid grid-cols-1 lg:grid-cols-12 gap-4 min-h-0">
         <div className="lg:col-span-5 flex flex-col rounded-2xl border border-slate-800 bg-slate-900/75 overflow-hidden max-h-[660px]">
@@ -653,6 +778,117 @@ export function BattleArena({ run, encounter, dispatch }: BattleArenaProps) {
           </div>
         </div>
       </main>
+      </div>
+
+      {exitModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4"
+          onClick={closeExitModal}
+        >
+          <div
+            ref={exitDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="exit-battle-dialog-title"
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={handleExitDialogKeyDown}
+            className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900 p-6 shadow-2xl space-y-5"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2
+                  id="exit-battle-dialog-title"
+                  className="text-xl font-bold text-slate-100"
+                >
+                  Exit Battle?
+                </h2>
+                <p className="text-xs text-slate-400 mt-1">
+                  The turn timer is paused while this dialog is open. Leaving now returns to the
+                  Arena Menu without recording this run.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close exit dialog"
+                onClick={closeExitModal}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-3">
+                <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
+                  Current Boss
+                </div>
+                <div className="text-sm font-bold text-slate-100 mt-0.5">{monster.name}</div>
+                <div className="text-xs font-mono text-rose-300 mt-0.5">
+                  {encounter.monsterHp} / {monster.maxHp} HP remaining
+                </div>
+              </div>
+              <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-3">
+                <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
+                  Algorithm Knight
+                </div>
+                <div className="text-sm font-bold text-slate-100 mt-0.5">
+                  Round {run.roundIndex + 1} / {run.queue.length}
+                </div>
+                <div className="text-xs font-mono text-emerald-300 mt-0.5">
+                  {run.playerHp} / {run.playerMaxHp} HP remaining
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <button
+                type="button"
+                onClick={() => setShowExitSolution((prev) => !prev)}
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/35 text-emerald-200 text-xs font-semibold transition cursor-pointer"
+              >
+                {showExitSolution ? (
+                  <>
+                    <EyeOff className="w-4 h-4" />
+                    Hide Optimal Solution
+                  </>
+                ) : (
+                  <>
+                    <Eye className="w-4 h-4" />
+                    Preview Optimal Solution
+                  </>
+                )}
+              </button>
+
+              {showExitSolution && (
+                <SolutionRevealPanel
+                  monsterName={monster.name}
+                  problem={problem}
+                  solution={monster.referenceSolution}
+                />
+              )}
+            </div>
+
+            <div className="flex flex-wrap justify-end gap-2.5 pt-2 border-t border-slate-800">
+              <button
+                ref={continueBtnRef}
+                type="button"
+                onClick={closeExitModal}
+                className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 text-sm font-semibold transition cursor-pointer"
+              >
+                Continue Battle
+              </button>
+              <button
+                type="button"
+                onClick={() => dispatch({ type: 'RETURN_TO_TITLE' })}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-slate-950 text-sm font-bold transition cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" />
+                Exit to Menu
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

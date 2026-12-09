@@ -54,6 +54,63 @@ describe('reduceGame state machine', () => {
     assert.equal(state.run.hpLostToTimers, mimic.attackPower);
     assert.equal(state.encounter.secondsLeft, mimic.turnSeconds);
     assert.equal(state.encounter.turn, 2);
+    assert.equal(state.encounter.lastTimeoutTurn, 1);
+
+    state = reduceGame(state, { type: 'ATTACK_STARTED' });
+    if (state.phase !== 'fighting') return;
+    assert.equal(state.encounter.lastTimeoutTurn, null);
+  });
+
+  it('supports explicit SET_PAUSED for modals and clean exit via RETURN_TO_TITLE', () => {
+    let state = startFight([mimic]);
+    state = reduceGame(state, { type: 'SET_PAUSED', paused: true });
+    assert.equal(state.phase, 'fighting');
+    if (state.phase !== 'fighting') return;
+    assert.equal(state.encounter.paused, true);
+
+    state = reduceGame(state, { type: 'TICK_SECOND' });
+    if (state.phase !== 'fighting') return;
+    assert.equal(state.encounter.secondsLeft, mimic.turnSeconds);
+
+    state = reduceGame(state, { type: 'SET_PAUSED', paused: false });
+    if (state.phase !== 'fighting') return;
+    assert.equal(state.encounter.paused, false);
+
+    state = reduceGame(state, { type: 'TICK_SECOND' });
+    if (state.phase !== 'fighting') return;
+    assert.equal(state.encounter.secondsLeft, mimic.turnSeconds - 1);
+
+    state = reduceGame(state, { type: 'ATTACK_STARTED' });
+    state = reduceGame(state, { type: 'SET_PAUSED', paused: true });
+    if (state.phase !== 'fighting') return;
+    assert.equal(state.encounter.status, 'running');
+    assert.equal(state.encounter.paused, true);
+
+    state = reduceGame(state, {
+      type: 'ATTACK_RESOLVED',
+      outcome: {
+        allPassed: false,
+        testResults: [{ name: 't1', passed: false, expected: [0, 1], actual: [] }],
+        opSamples: [],
+        stdout: [],
+      },
+    });
+    if (state.phase !== 'fighting') return;
+    assert.equal(state.encounter.status, 'idle');
+    assert.equal(state.encounter.paused, true);
+    const secondsWhilePaused = state.encounter.secondsLeft;
+
+    state = reduceGame(state, { type: 'TICK_SECOND' });
+    if (state.phase !== 'fighting') return;
+    assert.equal(state.encounter.secondsLeft, secondsWhilePaused);
+
+    state = reduceGame(state, { type: 'SET_PAUSED', paused: false });
+    state = reduceGame(state, { type: 'TICK_SECOND' });
+    if (state.phase !== 'fighting') return;
+    assert.equal(state.encounter.secondsLeft, secondsWhilePaused - 1);
+
+    state = reduceGame(state, { type: 'RETURN_TO_TITLE' });
+    assert.equal(state.phase, 'title');
   });
 
   it('does not decrement the timer while paused or running code', () => {

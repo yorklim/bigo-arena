@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, RotateCcw, Skull, Trophy } from 'lucide-react';
+import { PROBLEMS } from '@/domain/problems';
 import type { RunState } from '@/domain/types';
+import { SolutionRevealPanel } from './SolutionRevealPanel';
 
 interface RunSummaryProps {
   outcome: 'victory' | 'defeat';
@@ -52,10 +54,16 @@ export function RunSummary({
   }, [outcome, run, onSaved]);
 
   const victory = outcome === 'victory';
+  const defeatingMonster = !victory ? run.queue[run.roundIndex] : undefined;
+  const defeatingProblem = defeatingMonster ? PROBLEMS[defeatingMonster.problemId] : undefined;
 
   return (
     <div className="min-h-screen arena-grid-bg flex items-center justify-center p-4">
-      <div className="max-w-lg w-full rounded-3xl border border-slate-800 bg-slate-900/90 p-7 shadow-2xl">
+      <div
+        className={`${
+          defeatingMonster && defeatingProblem ? 'max-w-2xl' : 'max-w-lg'
+        } w-full rounded-3xl border border-slate-800 bg-slate-900/90 p-7 shadow-2xl`}
+      >
         <div className="flex flex-col items-center text-center mb-6">
           <div
             className={`w-16 h-16 rounded-2xl flex items-center justify-center mb-4 border ${
@@ -72,7 +80,7 @@ export function RunSummary({
           <p className="text-sm text-slate-400 mt-1">
             {victory
               ? `Survived with ${run.playerHp}/${run.playerMaxHp} HP.`
-              : `HP reached 0 after slaying ${run.monstersDefeated} monster${
+              : `HP reached 0 against ${defeatingMonster?.name ?? 'the boss'} after slaying ${run.monstersDefeated} monster${
                   run.monstersDefeated === 1 ? '' : 's'
                 }.`}
           </p>
@@ -104,6 +112,17 @@ export function RunSummary({
             </div>
           </div>
         </div>
+
+        {defeatingMonster && defeatingProblem && (
+          <div className="mb-5">
+            <SolutionRevealPanel
+              monsterName={defeatingMonster.name}
+              problem={defeatingProblem}
+              solution={defeatingMonster.referenceSolution}
+              heading={`Optimal Solution vs ${defeatingMonster.name}`}
+            />
+          </div>
+        )}
 
         <div className="mb-5 text-xs font-mono text-center">
           {saveState === 'saved' && (
