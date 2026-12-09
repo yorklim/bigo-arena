@@ -21,7 +21,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'node ./node_modules/next/dist/bin/next dev --port 3005 --hostname 127.0.0.1',
+    command: 'node ./tests/e2e/start-e2e-server.mjs',
     url: 'http://127.0.0.1:3005',
     reuseExistingServer: false,
     timeout: 60_000,
